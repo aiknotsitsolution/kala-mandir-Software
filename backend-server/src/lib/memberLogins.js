@@ -61,7 +61,6 @@ export async function syncMemberLoginStatus(memberId, isActive, session = null) 
   const filter = {
     memberId,
     role: "member",
-    ...(isActive ? { emailVerified: { $ne: false } } : {}),
   };
   const options = session ? { session } : {};
   const matchingUsers = isActive

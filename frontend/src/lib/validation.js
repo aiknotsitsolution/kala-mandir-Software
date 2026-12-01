@@ -106,7 +106,7 @@ export const memberFormSchema = z
         ctx.addIssue({
             code: z.ZodIssueCode.custom,
             path: ["email"],
-            message: "Student email is required for OTP verification",
+            message: "Student email is required for password recovery",
         });
     }
     if (data.mode !== "edit" && (!data.password || data.password.length < 8)) {

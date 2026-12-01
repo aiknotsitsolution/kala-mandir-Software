@@ -6,6 +6,7 @@ import { LoginPage } from "@/pages/LoginPage";
 
 const authMocks = vi.hoisted(() => ({
     useAuth: vi.fn(),
+    signIn: vi.fn(),
     requestPasswordResetOtp: vi.fn(),
     verifyPasswordResetOtp: vi.fn(),
     resetPasswordWithOtp: vi.fn(),
@@ -22,13 +23,13 @@ function PortalProbe() {
 
 beforeEach(() => {
     authMocks.requestPasswordResetOtp.mockReset().mockResolvedValue({ ok: true });
+    authMocks.signIn.mockReset().mockResolvedValue({ profile: { role: "admin" } });
     authMocks.verifyPasswordResetOtp.mockReset().mockResolvedValue({ token: "verified-reset-token" });
     authMocks.resetPasswordWithOtp.mockReset().mockResolvedValue({ ok: true });
     authMocks.useAuth.mockReturnValue({
         session: null,
         loading: false,
-        requestLoginOtp: vi.fn(),
-        verifyLoginOtp: vi.fn(),
+        signIn: authMocks.signIn,
         requestPasswordResetOtp: authMocks.requestPasswordResetOtp,
         verifyPasswordResetOtp: authMocks.verifyPasswordResetOtp,
         resetPasswordWithOtp: authMocks.resetPasswordWithOtp,
@@ -36,6 +37,29 @@ beforeEach(() => {
 });
 
 describe("LoginPage shared studio QR", () => {
+    it("signs in with a password without asking for an OTP", async () => {
+        const user = userEvent.setup();
+        render(
+          <MemoryRouter initialEntries={["/login"]}>
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/" element={<p>Home</p>} />
+            </Routes>
+          </MemoryRouter>,
+        );
+
+        await user.type(screen.getByLabelText("Email or account ID"), "asha@example.com");
+        await user.type(screen.getByLabelText("Password"), "secret123");
+        await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+        await waitFor(() => expect(authMocks.signIn).toHaveBeenCalledWith({
+            identifier: "asha@example.com",
+            phone: "",
+            password: "secret123",
+        }));
+        expect(screen.queryByLabelText("Email verification code")).not.toBeInTheDocument();
+    });
+
     it("opens a confirmation in the portal without auto-marking attendance", async () => {
         const token = "0123456789abcdef0123456789abcdef";
         authMocks.useAuth.mockReturnValue({

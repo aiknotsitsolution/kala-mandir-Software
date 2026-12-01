@@ -11,22 +11,6 @@ const PASSWORD_RESET_GRANT_TTL_MS = 10 * 60_000;
 const OTP_RESEND_COOLDOWN_MS = 30_000;
 const MAX_OTP_ATTEMPTS = 5;
 const OTP_EMAIL_COPY = {
-  login: {
-    subject: "Your Kala Mandir sign-in code",
-    preheader: "Your sign-in code expires in one minute.",
-    eyebrow: "Secure sign-in",
-    title: "Verify your email",
-    message: "Use this one-time code to finish signing in to your Kala Mandir account.",
-    note: "This code expires in 1 minute. Never share it with anyone. If you did not request this code, you can safely ignore this email.",
-  },
-  student_registration: {
-    subject: "Verify your Kala Mandir student email",
-    preheader: "Verify your email to activate your student account.",
-    eyebrow: "Student registration",
-    title: "Verify your email",
-    message: "Enter this one-time code with the institute staff to verify your student account.",
-    note: "This code expires in 1 minute. Never share it with anyone except the staff member completing your registration.",
-  },
   password_reset: {
     subject: "Your Kala Mandir password reset code",
     preheader: "Use your one-time code to reset your password.",
@@ -82,6 +66,9 @@ async function enforceResendCooldown(userId, purpose) {
 }
 
 export async function issueEmailOtp({ userId, email, purpose, name }) {
+  if (purpose !== "password_reset") {
+    throw badRequest("Email OTP is only available for password resets.", "otp_purpose_invalid");
+  }
   const normalizedEmail = String(email ?? "").trim().toLowerCase();
   if (!normalizedEmail) {
     throw badRequest("A valid email address is required for verification.", "email_required");
@@ -98,7 +85,7 @@ export async function issueEmailOtp({ userId, email, purpose, name }) {
     expiresAt: new Date(now.getTime() + OTP_TTL_MS),
   });
   try {
-    const copy = OTP_EMAIL_COPY[purpose] ?? OTP_EMAIL_COPY.login;
+    const copy = OTP_EMAIL_COPY[purpose];
     const email = renderBrandedEmail({
       preheader: copy.preheader,
       eyebrow: copy.eyebrow,
@@ -269,14 +256,14 @@ export async function issuePasswordSetupLink({ userId, email, name, memberId, ph
 export async function sendStudentAccountReadyEmail({ email, name, memberId, phone, planName }) {
   const normalizedEmail = String(email ?? "").trim().toLowerCase();
   if (!normalizedEmail) {
-    throw badRequest("A valid email address is required for verification.", "email_required");
+    throw badRequest("A valid email address is required to send account details.", "email_required");
   }
   const message = renderBrandedEmail({
-    preheader: "Your Kala Mandir student account is verified and ready.",
+    preheader: "Your Kala Mandir student account is ready.",
     eyebrow: "Student portal",
     title: "Your account is ready",
     greeting: name,
-    message: "Your email has been verified and your student portal account is ready. Sign in with your email or student ID and the password shared by the institute.",
+    message: "Your student portal account is ready. Sign in with your email or student ID and the password shared by the institute.",
     details: [
       { label: "Student ID", value: memberId },
       { label: "Email", value: normalizedEmail },

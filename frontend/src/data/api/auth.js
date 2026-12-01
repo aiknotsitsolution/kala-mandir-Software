@@ -80,8 +80,8 @@ export class ApiAuthProvider {
             demo: false,
         };
     }
-    /** Request a one-minute email OTP after validating the account password. */
-    async requestLoginOtp(credentials) {
+    /** Sign in with an account identifier and password. */
+    async signIn(credentials) {
         const identifier = String(credentials?.identifier ?? "").trim();
         const phone = String(credentials?.phone ?? "").trim();
         const password = String(credentials?.password ?? "");
@@ -96,7 +96,11 @@ export class ApiAuthProvider {
         if (phone)
             body.phone = phone;
         try {
-            return await apiPost("/auth/login", body);
+            const payload = await apiPost("/auth/login", body);
+            setAuthToken(payload.accessToken);
+            const session = await this.buildSession(payload.user);
+            this.emit(session);
+            return session;
         }
         catch (err) {
             if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
@@ -104,14 +108,6 @@ export class ApiAuthProvider {
             }
             throw err;
         }
-    }
-    /** Verify the OTP and create the authenticated session. */
-    async verifyLoginOtp({ challengeId, code }) {
-        const payload = await apiPost("/auth/login/verify", { challengeId, code });
-        setAuthToken(payload.accessToken);
-        const session = await this.buildSession(payload.user);
-        this.emit(session);
-        return session;
     }
     async requestPasswordResetOtp(email) {
         return apiPost("/auth/password/forgot", { email });

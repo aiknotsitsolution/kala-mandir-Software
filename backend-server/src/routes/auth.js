@@ -139,11 +139,6 @@ const loginSchema = z
     path: ["email"],
   });
 
-const verifyLoginOtpSchema = z.object({
-  challengeId: z.string().min(1),
-  code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code"),
-});
-
 const passwordSetupSchema = z.object({
   token: z.string().min(1),
   password: z.string().min(6, "Password must be at least 6 characters").max(72),
@@ -207,7 +202,7 @@ async function findPasswordResetUser(email) {
       }).lean();
     }
   }
-  if (!user || user.emailVerified === false) return null;
+  if (!user) return null;
   const { email: accountEmail } = await getAccountEmail(user);
   return accountEmail?.trim().toLowerCase() === normalizedEmail ? user : null;
 }
@@ -239,7 +234,7 @@ async function findPhoneUsers(phone) {
   return [...staff, ...memberUsers];
 }
 
-/** POST /api/auth/login { email | memberId | phone, password } → OTP challenge */
+/** POST /api/auth/login { email | memberId | phone, password } → authenticated session */
 router.post(
   "/login",
   asyncHandler(async (req, res) => {
@@ -302,57 +297,12 @@ router.post(
     }
     if (!user.isActive) throw unauthorized("This account is disabled", "account_disabled");
 
-    const member = user.role === "member"
-      ? await Member.findOne({ _id: user.memberId, gymId: user.gymId }).select("email").lean()
-      : null;
-    const destinationEmail = member?.email ?? user.email;
-    if (!destinationEmail || destinationEmail.toLowerCase().endsWith("@members.kalamandir.local")) {
-      throw badRequest("Add a real email address to this account before signing in.", "login_email_missing");
-    }
-
-    const challenge = await issueEmailOtp({
-      userId: user._id,
-      email: destinationEmail,
-      purpose: "login",
-      name: user.fullName,
-    });
-    res.json({ otpRequired: true, ...challenge });
-  }),
-);
-
-/** POST /api/auth/login/verify { challengeId, code } → { accessToken, user } */
-router.post(
-  "/login/verify",
-  asyncHandler(async (req, res) => {
-    const input = parseBody(verifyLoginOtpSchema, req.body);
-    const challenge = await verifyEmailOtp({ ...input, purpose: "login" });
-    const user = await User.findById(challenge.userId).lean();
-    if (!user || !user.isActive) throw unauthorized("This account is disabled", "account_disabled");
-
-    let currentEmail = user.email;
-    if (user.role === "member") {
-      const member = await Member.findOne({ _id: user.memberId, gymId: user.gymId })
-        .select("email")
-        .lean();
-      currentEmail = member?.email ?? null;
-      if (!currentEmail) throw unauthorized("The student email address is no longer available.", "login_email_missing");
-    }
-    if (currentEmail?.trim().toLowerCase() !== challenge.email) {
-      throw unauthorized("The account email changed. Request a new verification code.", "otp_invalid");
-    }
-
     const lastLoginAt = new Date();
-    if (user.role === "member") {
-      await Member.updateOne(
-        { _id: user.memberId, gymId: user.gymId },
-        { $set: { emailVerifiedAt: lastLoginAt } },
-      );
-    }
     await User.updateOne(
       { _id: user._id },
-      { $set: { lastLoginAt, emailVerified: true } },
+      { $set: { lastLoginAt } },
     );
-    const authenticatedUser = { ...user, lastLoginAt, emailVerified: true };
+    const authenticatedUser = { ...user, lastLoginAt };
     await revokeRefreshToken(readCookie(req, config.refreshCookieName));
     const accessToken = await createAuthSession(authenticatedUser, res);
     res.json({ accessToken, user: toPublicUser(authenticatedUser) });
@@ -440,7 +390,7 @@ router.post(
     const input = parseBody(passwordSetupSchema, req.body);
     const challenge = await consumePasswordSetupToken(input.token);
     const user = await User.findById(challenge.userId).lean();
-    if (!user || user.role !== "member" || user.emailVerified === false) {
+    if (!user || user.role !== "member") {
       throw unauthorized("This password setup link is invalid or expired.", "setup_token_invalid");
     }
     const member = await Member.findOne({ _id: user.memberId, gymId: user.gymId })
@@ -452,7 +402,7 @@ router.post(
 
     const passwordHash = await bcrypt.hash(input.password, 10);
     const updated = await User.updateOne(
-      { _id: user._id, emailVerified: true },
+      { _id: user._id },
       { $set: { passwordHash, isActive: member.status === "active", passwordSetupRequired: false } },
     );
     if (updated.matchedCount !== 1) {
@@ -485,7 +435,7 @@ router.post(
     }
     res.json({
       ok: true,
-      message: "If a verified account uses this email, a verification code has been sent.",
+      message: "If an account uses this email, a verification code has been sent.",
       expiresAt: expiresAt.toISOString(),
     });
   }),
@@ -515,7 +465,7 @@ router.post(
       userId: challenge.userId,
     });
     const user = await User.findById(challenge.userId).lean();
-    if (!user || user.emailVerified === false) {
+    if (!user) {
       throw unauthorized("The code is invalid or has expired.", "otp_invalid");
     }
     const { email: accountEmail } = await getAccountEmail(user);
@@ -538,7 +488,7 @@ router.post(
     const input = parseBody(passwordResetSchema, req.body);
     const challenge = await consumePasswordResetGrant(input.token);
     const user = await User.findById(challenge.userId).lean();
-    if (!user || user.emailVerified === false) {
+    if (!user) {
       throw unauthorized("This password reset session is invalid or expired.", "password_reset_invalid");
     }
     const { email: accountEmail, member } = await getAccountEmail(user);
@@ -551,7 +501,7 @@ router.post(
     };
     if (user.role === "member") updates.isActive = member?.status === "active";
     const updated = await User.updateOne(
-      { _id: user._id, emailVerified: { $ne: false } },
+      { _id: user._id },
       { $set: updates },
     );
     if (updated.matchedCount !== 1) {

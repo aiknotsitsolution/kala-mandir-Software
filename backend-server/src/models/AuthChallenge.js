@@ -8,8 +8,6 @@ const AuthChallengeSchema = new Schema(
     purpose: {
       type: String,
       enum: [
-        "login",
-        "student_registration",
         "password_setup",
         "password_reset",
         "password_reset_verified",

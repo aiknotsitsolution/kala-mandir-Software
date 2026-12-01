@@ -28,10 +28,8 @@ import { decorateAllMembers, decorateMember } from "../services/members.js";
 import { createPaymentRow } from "../services/payments.js";
 import { quotaForMembership } from "../services/quota.js";
 import {
-  issueEmailOtp,
   issuePasswordSetupLink,
   sendStudentAccountReadyEmail,
-  verifyEmailOtp,
 } from "../services/authChallenges.js";
 import { ensureMemberLogin, syncMemberLoginStatus } from "../lib/memberLogins.js";
 import { CLASS_TAGS } from "../lib/constants.js";
@@ -128,11 +126,6 @@ const renewSchema = z.object({
   notes: z.string().nullish(),
   source: z.enum(["new", "renewal", "extension", "correction"]).optional(),
   initialPayment: initialPaymentSchema.nullish(),
-});
-
-const studentOtpSchema = z.object({
-  challengeId: z.string().min(1),
-  code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code"),
 });
 
 async function studentRegistrationDetails(member, gymId) {
@@ -463,7 +456,7 @@ router.post(
       throw badRequest("Student passwords do not match.", "password_mismatch");
     }
     if (!input.email) {
-      throw badRequest("A student email is required for OTP verification.", "email_required");
+      throw badRequest("A student email is required for password recovery.", "email_required");
     }
     const classTags = classTagsFromInput(input);
     if (!classTags.length) throw badRequest("Choose at least one class tag.");
@@ -643,7 +636,7 @@ router.post(
             fullName: input.fullName,
             phone: input.phone,
             password: input.password,
-            isActive: false,
+            isActive: member.status === "active",
             emailVerified: false,
             passwordSetupRequired: false,
           },
@@ -711,26 +704,7 @@ router.post(
       throw err;
     }
 
-    const response = await decorateMember(created, ctx);
-    const user = await User.findOne({ memberId: created._id, role: "member" }).select("_id").lean();
-    if (!user) throw conflict("The student login could not be created.", "member_login_missing");
-
-    let emailVerification;
-    try {
-      emailVerification = {
-        status: "otp_sent",
-        ...(await issueEmailOtp({
-          userId: user._id,
-          email: created.email,
-          purpose: "student_registration",
-          name: created.fullName,
-        })),
-      };
-    } catch (error) {
-      if (error?.code !== "email_delivery_failed") throw error;
-      emailVerification = { status: "delivery_failed" };
-    }
-    res.status(201).json({ ...response, emailVerification });
+    res.status(201).json(await decorateMember(created, ctx));
   }),
 );
 
@@ -1127,16 +1101,16 @@ router.get(
   }),
 );
 
-/** Send or verify the student registration email, then issue a password setup link. */
+/** Enable a student's portal login without requiring an email OTP. */
 router.post(
-  "/members/:id/registration-otp",
+  "/members/:id/registration",
   requireAuth,
   requireCap("members.create"),
   asyncHandler(async (req, res) =>
   {
     const ctx = await loadGymContext(req.user.gymId);
     const member = await findMemberOr404(ctx.gym._id, req.params.id);
-    if (!member.email) throw badRequest("Add a student email before verification.", "email_required");
+    if (!member.email) throw badRequest("Add a student email before sending a setup link.", "email_required");
     const user = await User.findOne({
       gymId: ctx.gym._id,
       memberId: member._id,
@@ -1144,77 +1118,18 @@ router.post(
     }).select("_id emailVerified passwordSetupRequired").lean();
     if (!user) throw notFound("Student login not found.");
 
-    if (member.emailVerifiedAt || user.emailVerified !== false) {
-      if (user.passwordSetupRequired) {
-        res.json({
-          status: "password_setup_sent",
-          ...(await sendStudentPasswordSetup(member, user, ctx.gym._id)),
-        });
-        return;
-      }
-      res.json({ status: "already_verified" });
-      return;
-    }
-
-    res.json({
-      status: "otp_sent",
-      ...(await issueEmailOtp({
-        userId: user._id,
-        email: member.email,
-        purpose: "student_registration",
-        name: member.fullName,
-      })),
-    });
-  }),
-);
-
-router.post(
-  "/members/:id/registration-otp/verify",
-  requireAuth,
-  requireCap("members.create"),
-  asyncHandler(async (req, res) =>
-  {
-    const input = parseBody(studentOtpSchema, req.body);
-    const ctx = await loadGymContext(req.user.gymId);
-    const member = await findMemberOr404(ctx.gym._id, req.params.id);
-    const user = await User.findOne({
-      gymId: ctx.gym._id,
-      memberId: member._id,
-      role: "member",
-    }).select("_id emailVerified passwordSetupRequired").lean();
-    if (!user) throw notFound("Student login not found.");
-
-    const challenge = await verifyEmailOtp({
-      ...input,
-      purpose: "student_registration",
-      userId: user._id,
-    });
-    if (challenge.email !== member.email?.trim().toLowerCase()) {
-      throw badRequest("The student email changed. Request a new verification code.", "email_changed");
-    }
-
-    const verifiedAt = new Date();
-    await Promise.all([
-      Member.updateOne(
-        { _id: member._id, gymId: ctx.gym._id },
-        { $set: { emailVerifiedAt: verifiedAt } },
-      ),
-      User.updateOne(
-        { _id: user._id, gymId: ctx.gym._id },
-        {
-          $set: {
-            emailVerified: true,
-            isActive: user.passwordSetupRequired ? false : member.status === "active",
-          },
+    await User.updateOne(
+      { _id: user._id, gymId: ctx.gym._id },
+      {
+        $set: {
+          emailVerified: true,
+          isActive: user.passwordSetupRequired ? false : member.status === "active",
         },
-      ),
-    ]);
+      },
+    );
 
     if (user.passwordSetupRequired) {
-      res.json({
-        status: "password_setup_sent",
-        ...(await sendStudentPasswordSetup(member, user, ctx.gym._id)),
-      });
+      res.json({ status: "password_setup_sent", ...(await sendStudentPasswordSetup(member, user, ctx.gym._id)) });
       return;
     }
 
@@ -1225,10 +1140,7 @@ router.post(
       if (error?.code !== "email_delivery_failed") throw error;
       notificationDelivery = "failed";
     }
-    res.json({
-      status: "verified",
-      notificationDelivery,
-    });
+    res.json({ status: "login_enabled", notificationDelivery });
   }),
 );
 

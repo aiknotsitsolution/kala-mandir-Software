@@ -83,7 +83,6 @@ export async function decorateMember(memberDoc, ctx, session = null) {
   member.emailVerificationPending = Boolean(
     portalLogin &&
     (
-      portalLogin.emailVerified === false ||
       portalLogin.passwordSetupRequired === true ||
       (portalLogin.isActive === false && memberDoc.status === "active")
     ),

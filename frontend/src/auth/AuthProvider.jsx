@@ -10,7 +10,7 @@ import { authCheckFailed, authCheckStarted, authSessionChanged } from "@/store/a
 const MUTATING_METHODS = new Set([
     "updateProfile", "updateSettings",
     "createMember", "updateMember", "deleteMember", "setMemberStatus",
-    "sendStudentRegistrationOtp", "verifyStudentRegistrationOtp",
+    "enableStudentLogin",
     "renewMembership", "setMembershipStatus", "rotateQrToken",
     "createPlan", "updatePlan", "archivePlan",
     "checkInByToken", "checkInByMemberId", "recordCheckout", "correctAttendance", "remindCheckout",
@@ -100,11 +100,8 @@ export function useAuth() {
     const mode = appMode();
     const data = useMemo(() => dataServiceFor(session, dispatch), [session, dispatch]);
     const refresh = useCallback(() => refreshAuthSession(dispatch, mode), [dispatch, mode]);
-    const requestLoginOtp = useCallback((credentials) => {
-        return getAuthProvider().requestLoginOtp(credentials);
-    }, []);
-    const verifyLoginOtp = useCallback(async (challenge) => {
-        const next = await getAuthProvider().verifyLoginOtp(challenge);
+    const signIn = useCallback(async (credentials) => {
+        const next = await getAuthProvider().signIn(credentials);
         setAuthSession(dispatch, next);
         toast.success(`Welcome back, ${next.profile.fullName.split(" ")[0]}`);
         return next;
@@ -129,8 +126,7 @@ export function useAuth() {
         loading,
         error,
         mode,
-        requestLoginOtp,
-        verifyLoginOtp,
+        signIn,
         requestPasswordResetOtp,
         verifyPasswordResetOtp,
         resetPasswordWithOtp,

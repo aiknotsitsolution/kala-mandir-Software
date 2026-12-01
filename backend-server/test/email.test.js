@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { renderBrandedEmail } from "../src/services/email.js";
+import { issueEmailOtp } from "../src/services/authChallenges.js";
 
 test("renders a branded OTP email in HTML and plain text", () => {
   const message = renderBrandedEmail({
@@ -35,4 +36,11 @@ test("escapes dynamic details and formats a secure action link", () => {
   assert.match(message.html, /&lt;b&gt;123&lt;\/b&gt;/);
   assert.match(message.html, /href="https:\/\/example\.test\/set-password\?a=1&amp;b=2"/);
   assert.match(message.text, /Student ID: <b>123<\/b>/);
+});
+
+test("only allows email OTP issuance for password resets", async () => {
+  await assert.rejects(
+    issueEmailOtp({ userId: "user-1", email: "asha@example.com", purpose: "login" }),
+    { code: "otp_purpose_invalid" },
+  );
 });

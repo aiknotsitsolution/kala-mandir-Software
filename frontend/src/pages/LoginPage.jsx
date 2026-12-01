@@ -40,8 +40,7 @@ function GoldOrnament({ className }) {
 export function LoginPage() {
     const {
         session,
-        requestLoginOtp,
-        verifyLoginOtp,
+        signIn,
         requestPasswordResetOtp,
         verifyPasswordResetOtp,
         resetPasswordWithOtp,
@@ -53,11 +52,6 @@ export function LoginPage() {
     const [showPassword, setShowPassword] = useState(false);
     const [serverError, setServerError] = useState(null);
     const [heroFailed, setHeroFailed] = useState(false);
-    const [loginChallenge, setLoginChallenge] = useState(null);
-    const [loginCredentials, setLoginCredentials] = useState(null);
-    const [otp, setOtp] = useState("");
-    const [otpBusy, setOtpBusy] = useState(false);
-    const [secondsLeft, setSecondsLeft] = useState(0);
     const [forgotPassword, setForgotPassword] = useState(false);
     const [resetRequested, setResetRequested] = useState(false);
     const [resetEmail, setResetEmail] = useState("");
@@ -77,19 +71,6 @@ export function LoginPage() {
     const portalCheckinUrl = checkinToken
         ? `/portal?${GYM_CHECKIN_PARAM}=${encodeURIComponent(checkinToken)}`
         : null;
-    const loginChallengeId = loginChallenge?.challengeId;
-    const loginChallengeExpiry = loginChallenge?.expiresAt;
-    useEffect(() => {
-        if (!loginChallengeId || !loginChallengeExpiry)
-            return undefined;
-        const updateRemaining = () => {
-            const expiresAt = Date.parse(loginChallengeExpiry);
-            setSecondsLeft(Number.isFinite(expiresAt) ? Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000)) : 0);
-        };
-        updateRemaining();
-        const timer = setInterval(updateRemaining, 1000);
-        return () => clearInterval(timer);
-    }, [loginChallengeId, loginChallengeExpiry]);
     useEffect(() => {
         if (!forgotPassword || !resetRequested || !resetExpiresAt || !resetResendAt)
             return undefined;
@@ -123,48 +104,16 @@ export function LoginPage() {
                 phone: values.phone,
                 password: values.password,
             };
-            const challenge = await requestLoginOtp(credentials);
-            setLoginCredentials(credentials);
-            setLoginChallenge(challenge);
-            setOtp("");
-        }
-        catch (error) {
-            setServerError(error instanceof Error ? error.message : "Sign in failed.");
-        }
-    });
-    const handleOtpSubmit = async (event) => {
-        event.preventDefault();
-        if (!loginChallenge || secondsLeft <= 0 || otpBusy)
-            return;
-        setServerError(null);
-        setOtpBusy(true);
-        try {
-            const next = await verifyLoginOtp({ challengeId: loginChallenge.challengeId, code: otp });
+            const next = await signIn(credentials);
             const target = portalCheckinUrl && next?.profile.role === "member"
                 ? portalCheckinUrl
                 : from;
             navigate(target, { replace: true });
         }
         catch (error) {
-            setServerError(error instanceof Error ? error.message : "Code verification failed.");
-        } finally {
-            setOtpBusy(false);
+            setServerError(error instanceof Error ? error.message : "Sign in failed.");
         }
-    };
-    const resendOtp = async () => {
-        if (!loginCredentials || otpBusy)
-            return;
-        setServerError(null);
-        setOtpBusy(true);
-        try {
-            setLoginChallenge(await requestLoginOtp(loginCredentials));
-            setOtp("");
-        } catch (error) {
-            setServerError(error instanceof Error ? error.message : "Unable to resend the code.");
-        } finally {
-            setOtpBusy(false);
-        }
-    };
+    });
     const requestResetCode = async () => {
         const email = resetEmail.trim();
         if (!email) {
@@ -277,12 +226,6 @@ export function LoginPage() {
         setResetConfirmPassword("");
         setServerError(null);
     };
-    const returnToLogin = () => {
-        setLoginChallenge(null);
-        setLoginCredentials(null);
-        setOtp("");
-        setServerError(null);
-    };
     // Cinematic, barely-there background drift — disabled when reduced motion.
     const heroImgAnimate = reduceMotion
         ? { opacity: 1 }
@@ -393,7 +336,7 @@ export function LoginPage() {
 
           {serverError ? (<Alert variant="destructive" className="mt-6 border-destructive/40">
               <LockKeyholeIcon className="size-4"/>
-              <AlertTitle>{loginChallenge ? "Verification failed" : forgotPassword ? "Password reset failed" : "Sign in failed"}</AlertTitle>
+              <AlertTitle>{forgotPassword ? "Password reset failed" : "Sign in failed"}</AlertTitle>
               <AlertDescription>{serverError}</AlertDescription>
             </Alert>) : null}
           {successMessage ? (<Alert className="mt-6 border-success/40 bg-success/5">
@@ -402,45 +345,7 @@ export function LoginPage() {
               <AlertDescription>{successMessage}</AlertDescription>
             </Alert>) : null}
 
-          {loginChallenge ? (<form key="login-otp" onSubmit={handleOtpSubmit} className="mt-6 space-y-4" noValidate>
-              <div className="rounded-lg border border-primary/20 bg-primary/5 p-4 text-sm">
-                <div className="flex items-center gap-2 font-medium">
-                  <MailCheckIcon className="size-4 text-primary"/> Check your email
-                </div>
-                <p className="mt-1 text-muted-foreground">
-                  Enter the 6-digit code sent to {loginChallenge.email}. It expires in 1 minute.
-                </p>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  {secondsLeft > 0 ? `Code expires in 0:${String(secondsLeft).padStart(2, "0")}` : "This code has expired."}
-                </p>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="login-otp">Email verification code</Label>
-                <Input
-                  id="login-otp"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  value={otp}
-                  onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))}
-                  placeholder="6-digit code"
-                  required
-                />
-              </div>
-              <Button type="submit" disabled={otpBusy || otp.length !== 6 || secondsLeft <= 0} className="h-11 w-full">
-                {otpBusy ? <Loader2Icon className="size-4 animate-spin"/> : <MailCheckIcon className="size-4"/>}
-                {otpBusy ? "Verifying…" : "Verify and sign in"}
-              </Button>
-              <div className="flex items-center justify-between text-sm">
-                <Button type="button" variant="ghost" size="sm" onClick={returnToLogin} disabled={otpBusy}>
-                  <ArrowLeftIcon className="size-4"/> Back to login
-                </Button>
-                <Button type="button" variant="ghost" size="sm" onClick={resendOtp} disabled={otpBusy || secondsLeft > 0}>
-                  Resend code
-                </Button>
-              </div>
-            </form>) : forgotPassword ? (!resetRequested ? (<form key="password-reset-request" onSubmit={submitResetRequest} className="mt-6 space-y-4" noValidate>
+          {forgotPassword ? (!resetRequested ? (<form key="password-reset-request" onSubmit={submitResetRequest} className="mt-6 space-y-4" noValidate>
               <div className="space-y-2">
                 <Label htmlFor="reset-email">Account email</Label>
                 <Input
@@ -466,7 +371,7 @@ export function LoginPage() {
                   <MailCheckIcon className="size-4 text-primary"/> Check your email
                 </div>
                 <p className="mt-1 text-muted-foreground">
-                  If a verified account uses this email, a 6-digit code has been sent. The code expires in 1 minute.
+                  If an account uses this email, a 6-digit code has been sent. The code expires in 1 minute.
                 </p>
                 <p className="mt-2 text-xs text-muted-foreground">
                   {resetSecondsLeft > 0 ? `Code expires in 0:${String(resetSecondsLeft).padStart(2, "0")}` : "This code has expired. Request a new one."}
@@ -599,7 +504,7 @@ export function LoginPage() {
           <p className="mt-8 text-center text-xs leading-relaxed text-muted-foreground">
             {forgotPassword
               ? "Your password reset code can only be used once and expires in 1 minute."
-              : "Admin and students sign in here with email, account ID or mobile number. A verification code is required at every login."}
+              : "Admin and students sign in here with email, account ID or mobile number and password."}
           </p>
         </motion.div>
       </section>

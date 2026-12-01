@@ -175,10 +175,17 @@ async function main() {
   await connectDb();
   startAutoCheckoutJob();
   const app = buildApp();
-  app.listen(config.port, () => {
-    // eslint-disable-next-line no-console
-    console.log(`Kalamandir API listening on http://localhost:${config.port}`);
+  await new Promise((resolve, reject) => {
+    const server = app.listen(config.port);
+    const handleError = (error) => reject(error);
+    server.once("error", handleError);
+    server.once("listening", () => {
+      server.removeListener("error", handleError);
+      resolve();
+    });
   });
+  // eslint-disable-next-line no-console
+  console.log(`Kalamandir API listening on http://localhost:${config.port}`);
 }
 
 // Only start listening when executed directly (imports get buildApp()).
@@ -186,7 +193,11 @@ const isMain = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(pro
 if (isMain) {
   main().catch((err) => {
     // eslint-disable-next-line no-console
-    console.error("Failed to start server:", err);
+    if (err?.code === "EADDRINUSE") {
+      console.error(`Port ${config.port} is already in use. Stop the other server or set PORT to another available port.`);
+    } else {
+      console.error("Failed to start server:", err);
+    }
     process.exit(1);
   });
 }

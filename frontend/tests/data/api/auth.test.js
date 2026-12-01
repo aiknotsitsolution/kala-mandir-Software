@@ -23,7 +23,7 @@ vi.mock("@/lib/datetime", () => ({ gymTimezone: "Asia/Kolkata" }));
 
 import { ApiAuthProvider } from "@/data/api/auth";
 
-describe("ApiAuthProvider email OTP login", () => {
+describe("ApiAuthProvider password login", () => {
     beforeEach(() => {
         apiGet.mockReset();
         apiPost.mockReset();
@@ -32,18 +32,16 @@ describe("ApiAuthProvider email OTP login", () => {
         setAuthToken.mockReset();
         loadGym.mockReset();
         apiPost.mockResolvedValue({
-            otpRequired: true,
-            challengeId: "challenge-1",
-            email: "as***@example.com",
-            expiresAt: "2026-11-23T12:00:00.000Z",
+            accessToken: "session-token",
+            user: { id: "user-1", fullName: "Asha Kapoor", role: "member", gymId: "gym-1" },
         });
         loadGym.mockResolvedValue({ id: "gym-1", name: "Kala Mandir", timezone: "Asia/Kolkata" });
     });
 
-    it("requests an OTP using the MongoDB member ID as memberId", async () => {
+    it("signs in directly using the MongoDB member ID and password", async () => {
         const provider = new ApiAuthProvider();
 
-        const challenge = await provider.requestLoginOtp({
+        const session = await provider.signIn({
             identifier: "64e7a9b5c3d2e1f012345678",
             password: "secret",
         });
@@ -51,23 +49,6 @@ describe("ApiAuthProvider email OTP login", () => {
         expect(apiPost).toHaveBeenCalledWith("/auth/login", {
             memberId: "64e7a9b5c3d2e1f012345678",
             password: "secret",
-        });
-        expect(challenge.otpRequired).toBe(true);
-        expect(setAuthToken).not.toHaveBeenCalled();
-    });
-
-    it("does not create a session until the OTP endpoint returns a token", async () => {
-        const provider = new ApiAuthProvider();
-        apiPost.mockResolvedValueOnce({
-            accessToken: "session-token",
-            user: { id: "user-1", fullName: "Asha Kapoor", role: "member", gymId: "gym-1" },
-        });
-
-        const session = await provider.verifyLoginOtp({ challengeId: "challenge-1", code: "123456" });
-
-        expect(apiPost).toHaveBeenCalledWith("/auth/login/verify", {
-            challengeId: "challenge-1",
-            code: "123456",
         });
         expect(setAuthToken).toHaveBeenCalledWith("session-token");
         expect(session.profile.id).toBe("user-1");

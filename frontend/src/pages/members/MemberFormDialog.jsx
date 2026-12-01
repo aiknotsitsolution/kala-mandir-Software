@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2Icon, MailCheckIcon, PlusIcon } from "lucide-react";
+import { Loader2Icon, PlusIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -155,9 +155,6 @@ export function MemberFormDialog({ open, onOpenChange, member, plans, onSave, })
     const navigate = useNavigate();
     const [recordPayment, setRecordPayment] = useState(false);
     const [paymentMethod, setPaymentMethod] = useState("cash");
-    const [registrationChallenge, setRegistrationChallenge] = useState(null);
-    const [registrationOtp, setRegistrationOtp] = useState("");
-    const [otpSecondsLeft, setOtpSecondsLeft] = useState(0);
     const { register, handleSubmit, control, reset, watch, setValue, formState: { errors, dirtyFields }, } = useForm({
         resolver: zodResolver(memberFormSchema),
         defaultValues: emptyValues(),
@@ -195,8 +192,6 @@ export function MemberFormDialog({ open, onOpenChange, member, plans, onSave, })
             return;
         setRecordPayment(false);
         setPaymentMethod("cash");
-        setRegistrationChallenge(null);
-        setRegistrationOtp("");
         if (!member) {
             reset(emptyValues());
             return;
@@ -225,18 +220,6 @@ export function MemberFormDialog({ open, onOpenChange, member, plans, onSave, })
             membershipStart: member.membership?.startDate ?? toDateOnly(member.joinDate),
         });
     }, [open, member, reset]);
-    const registrationChallengeExpiry = registrationChallenge?.expiresAt;
-    useEffect(() => {
-        if (!registrationChallenge?.challengeId || !registrationChallengeExpiry)
-            return undefined;
-        const updateRemaining = () => {
-            const expiresAt = Date.parse(registrationChallengeExpiry);
-            setOtpSecondsLeft(Number.isFinite(expiresAt) ? Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000)) : 0);
-        };
-        updateRemaining();
-        const timer = setInterval(updateRemaining, 1000);
-        return () => clearInterval(timer);
-    }, [registrationChallenge?.challengeId, registrationChallengeExpiry]);
     const submit = handleSubmit((values) => {
         void run(async () => {
             try {
@@ -254,15 +237,6 @@ export function MemberFormDialog({ open, onOpenChange, member, plans, onSave, })
                     setValue("password", "");
                     setValue("confirmPassword", "");
                 }
-                if (!member && saved?.emailVerification) {
-                    setRegistrationChallenge({
-                        memberId: saved.id,
-                        email: saved.email,
-                        ...saved.emailVerification,
-                    });
-                    setRegistrationOtp("");
-                    return;
-                }
                 if (saved)
                     onOpenChange(false);
             }
@@ -275,111 +249,18 @@ export function MemberFormDialog({ open, onOpenChange, member, plans, onSave, })
         const msg = (firstKey && errors[firstKey]?.message) || "Please fix the highlighted fields before saving.";
         toast.error(msg);
     });
-    const verifyRegistration = () => {
-        if (!registrationChallenge?.challengeId || registrationOtp.length !== 6)
-            return;
-        void run(async () => {
-            try {
-                const result = await data.verifyStudentRegistrationOtp(
-                    registrationChallenge.memberId,
-                    registrationChallenge.challengeId,
-                    registrationOtp,
-                );
-                if (result?.status === "password_setup_sent") {
-                    toast.success("Email verified. A password setup link was sent to the student.");
-                } else if (result?.notificationDelivery === "failed") {
-                    toast.error("Email verified. The student can sign in, but the confirmation email could not be sent.");
-                } else {
-                    toast.success("Email verified. The student can now sign in.");
-                }
-                setRegistrationChallenge(null);
-                onOpenChange(false);
-            } catch (error) {
-                toast.error(error instanceof Error ? error.message : "Unable to verify this email.");
-            }
-        });
-    };
-    const resendRegistrationEmail = () => {
-        if (!registrationChallenge?.memberId)
-            return;
-        void run(async () => {
-            try {
-                const result = await data.sendStudentRegistrationOtp(registrationChallenge.memberId);
-                if (result.status === "already_verified") {
-                    toast.info("Student email is already verified. They can sign in or use Forgot password.");
-                    setRegistrationChallenge(null);
-                    onOpenChange(false);
-                    return;
-                }
-                setRegistrationChallenge({
-                    ...registrationChallenge,
-                    ...result,
-                });
-                setRegistrationOtp("");
-                if (result.status === "password_setup_sent") {
-                    toast.success("Password setup link sent to the student.");
-                    setRegistrationChallenge(null);
-                    onOpenChange(false);
-                } else {
-                    toast.success("A new verification code was sent.");
-                }
-            } catch (error) {
-                toast.error(error instanceof Error ? error.message : "Unable to send a verification email.");
-            }
-        });
-    };
     return (<Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>{registrationChallenge ? "Verify student email" : isEdit ? "Edit student" : "Add student"}</DialogTitle>
+          <DialogTitle>{isEdit ? "Edit student" : "Add student"}</DialogTitle>
           <DialogDescription>
-            {registrationChallenge
-            ? `Enter the code sent to ${registrationChallenge.email || "the student email"} to verify the account.`
-            : isEdit
+            {isEdit
             ? "Update personal details, contact information, emergency contact and class slots."
-            : "Create the student profile, assign their first membership and verify their email."}
+            : "Create the student profile, set their sign-in password and assign their first membership."}
           </DialogDescription>
         </DialogHeader>
 
-        {registrationChallenge ? (<div className="space-y-4">
-            {registrationChallenge.status === "delivery_failed" ? (<div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-                The student was added, but the verification email could not be sent. Check the email server settings and try again.
-              </div>) : registrationChallenge.status === "password_setup_sent" ? (<div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm">
-                The student email is verified. A one-time password setup link has been sent.
-              </div>) : (<div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm">
-                The 6-digit code expires in 1 minute. Ask the student for the code delivered to their email.
-                {otpSecondsLeft > 0 ? <p className="mt-1 text-xs text-muted-foreground">Expires in 0:{String(otpSecondsLeft).padStart(2, "0")}</p> : null}
-              </div>)}
-            {registrationChallenge.challengeId ? (<div className="space-y-2">
-                <Label htmlFor="student-registration-otp">Student email code</Label>
-                <Input
-                  id="student-registration-otp"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  value={registrationOtp}
-                  onChange={(event) => setRegistrationOtp(event.target.value.replace(/\D/g, "").slice(0, 6))}
-                  placeholder="6-digit code"
-                />
-              </div>) : null}
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>Close</Button>
-              {registrationChallenge.challengeId ? (<Button type="button" onClick={verifyRegistration} disabled={submitting || registrationOtp.length !== 6}>
-                  {submitting ? <Loader2Icon className="size-4 animate-spin"/> : <MailCheckIcon className="size-4"/>}
-                  Verify email
-                </Button>) : null}
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={resendRegistrationEmail}
-                disabled={submitting || (registrationChallenge.challengeId != null && otpSecondsLeft > 0)}
-              >
-                {submitting ? <Loader2Icon className="size-4 animate-spin"/> : null}
-                {registrationChallenge.status === "delivery_failed" ? "Send verification email" : "Resend code / setup link"}
-              </Button>
-            </DialogFooter>
-          </div>) : (<form onSubmit={submit} noValidate className="space-y-4">
+        <form onSubmit={submit} noValidate className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2 sm:col-span-2">
               <Label htmlFor="member-name">Full name</Label>
@@ -395,7 +276,7 @@ export function MemberFormDialog({ open, onOpenChange, member, plans, onSave, })
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="member-email">{isEdit ? "Email" : "Email (required for OTP verification)"}</Label>
+              <Label htmlFor="member-email">Email</Label>
               <Input id="member-email" type="email" placeholder="student@kalamandir.com" {...register("email")}/>
               {errors.email ? <p className="text-xs text-destructive">{errors.email.message}</p> : null}
             </div>
@@ -703,7 +584,7 @@ export function MemberFormDialog({ open, onOpenChange, member, plans, onSave, })
               {submitting ? "Saving…" : isEdit ? "Save changes" : "Add student"}
             </Button>
           </DialogFooter>
-        </form>)}
+        </form>
       </DialogContent>
     </Dialog>);
 }
