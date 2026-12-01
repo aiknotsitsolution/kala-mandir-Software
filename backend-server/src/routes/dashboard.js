@@ -302,6 +302,26 @@ router.get(
   }),
 );
 
+/** GET /api/dashboard/last-deactivated-member → latest inactive member */
+router.get(
+  "/dashboard/last-deactivated-member",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const member = await Member.findOne({ gymId: req.user.gymId, status: "inactive" })
+      .sort({ deactivatedAt: -1, updatedAt: -1 })
+      .select("fullName phone photoUrl deactivatedAt")
+      .lean();
+
+    res.json(member ? {
+      id: String(member._id),
+      fullName: member.fullName,
+      phone: member.phone,
+      photoUrl: member.photoUrl ?? null,
+      deactivatedAt: member.deactivatedAt?.toISOString() ?? null,
+    } : null);
+  }),
+);
+
 /** GET /api/dashboard/upcoming-expiries?limit=5 → MemberWithMembership[] */
 router.get(
   "/dashboard/upcoming-expiries",

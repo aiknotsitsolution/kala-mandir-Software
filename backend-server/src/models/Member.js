@@ -28,6 +28,7 @@ const MemberSchema = new Schema(
     qrStatus: { type: String, enum: ["active", "revoked"], default: "active" },
     qrRotatedAt: { type: Date, default: null },
     status: { type: String, enum: ["active", "inactive"], default: "active" },
+    deactivatedAt: { type: Date, default: null },
     /** Daily time commitment agreed at joining (hours); null = not set. */
     plannedHoursPerDay: { type: Number, default: null },
     /** Preferred front-desk slot ("HH:mm-HH:mm", from gym.timeSlots); null = no preference. */

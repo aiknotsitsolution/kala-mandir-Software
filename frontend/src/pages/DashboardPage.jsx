@@ -8,7 +8,7 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { SmartImage } from "@/components/shared/SmartImage";
 import { useAuth, useData } from "@/auth/AuthProvider";
 import { useAsync } from "@/hooks";
-import { formatINR, formatDate, formatTime, relativeTime } from "@/lib/format";
+import { formatINR, formatDate, formatDateTime, formatTime, relativeTime } from "@/lib/format";
 import { endOfDayInTz, startOfDayInTz, ymdInTz } from "@/lib/datetime";
 import { can } from "@/lib/permissions";
 import { HeroBanner } from "./dashboard/HeroBanner";
@@ -74,6 +74,7 @@ export function DashboardPage() {
     const recentCheckIns = useAsync(() => data.getRecentCheckIns(6), [data]);
     const recentMembers = useAsync(() => data.getRecentMembers(5), [data]);
     const expirations = useAsync(() => data.getUpcomingExpiries(5), [data]);
+    const lastDeactivatedMember = useAsync(() => data.getLastDeactivatedMember(), [data]);
     const todayClasses = useAsync(() => data.listClasses(startOfDayInTz(new Date()), endOfDayInTz(new Date())), [data]);
     const isNewGym = stats.data?.totalMembers === 0;
     // Stat cards link into the matching page — payments only when the role may see it.
@@ -230,6 +231,50 @@ export function DashboardPage() {
           </section>
         </FadeIn>
       </div>
+
+      <FadeIn delay={0.1}>
+        <section className={PANEL} aria-label="Last deactivated student">
+          <PanelHeader
+            title="Last deactivated student"
+            subtitle="Most recently marked inactive"
+            action={<PanelLink to="/members?status=inactive">View inactive students</PanelLink>}
+          />
+          <div className="px-4 pb-4 pt-3">
+            {lastDeactivatedMember.loading ? (
+              <Skeleton className="h-14 w-full"/>
+            ) : lastDeactivatedMember.error ? (
+              <ErrorState
+                message={lastDeactivatedMember.error}
+                onRetry={lastDeactivatedMember.reload}
+                title="Unable to load the last deactivated student"
+              />
+            ) : lastDeactivatedMember.data ? (
+              <Link
+                to={`/members/${encodeURIComponent(lastDeactivatedMember.data.id)}`}
+                className="flex items-center justify-between gap-3 rounded-lg border border-border/70 p-3 transition-colors hover:bg-muted/50"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-foreground">{lastDeactivatedMember.data.fullName}</p>
+                  <p className="mt-1 truncate text-xs text-muted-foreground">
+                    {lastDeactivatedMember.data.phone}
+                    {" · "}
+                    {lastDeactivatedMember.data.deactivatedAt
+                      ? `Deactivated ${formatDateTime(lastDeactivatedMember.data.deactivatedAt)}`
+                      : "Deactivation date not recorded"}
+                  </p>
+                </div>
+                <StatusBadge status="inactive"/>
+              </Link>
+            ) : (
+              <EmptyState
+                title="No deactivated students"
+                description="Recently deactivated student accounts will appear here."
+                className="py-6"
+              />
+            )}
+          </div>
+        </section>
+      </FadeIn>
 
       {/* Lower grid: revenue · check-ins · new students · expiring — the
           revenue panel is financial-role only. */}

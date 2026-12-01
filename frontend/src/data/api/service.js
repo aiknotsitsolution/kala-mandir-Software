@@ -186,6 +186,9 @@ export class ApiDataService {
         const rows = await apiGet("/dashboard/recent-members", { limit });
         return this.decorateMembers(rows ?? []);
     }
+    async getLastDeactivatedMember() {
+        return apiGet("/dashboard/last-deactivated-member");
+    }
     async getUpcomingExpiries(limit) {
         const rows = await apiGet("/dashboard/upcoming-expiries", { limit });
         return this.decorateMembers(rows ?? []);

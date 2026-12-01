@@ -171,7 +171,7 @@ export async function getCurrentEnrolledSlots({ gymId, memberId, tz, now = new D
     .select("slotId")
     .lean();
 
-  if (enrollments.length === 0) return { dayKey, slots: [] };
+  if (enrollments.length === 0) return { dayKey, scheduledSlots: [], slots: [] };
 
   const slots = await ClassSlot.find({
     _id: { $in: enrollments.map((enrollment) => enrollment.slotId) },
@@ -184,6 +184,7 @@ export async function getCurrentEnrolledSlots({ gymId, memberId, tz, now = new D
 
   return {
     dayKey,
+    scheduledSlots: slots,
     slots: slots.filter((slot) => isWithinSlotTime(nowMinutes, slot.startTime, slot.endTime)),
   };
 }
@@ -195,6 +196,18 @@ function preferredSlotFirst(member, slots) {
     if (index > 0) orderedSlots.unshift(...orderedSlots.splice(index, 1));
   }
   return orderedSlots;
+}
+
+export function selectOutOfWindowSlot(member, slots, nowMinutes) {
+  const preferred = member.preferredSlot
+    ? slots.find((slot) => `${slot.startTime}-${slot.endTime}` === member.preferredSlot)
+    : null;
+  if (preferred) return preferred;
+
+  const ordered = [...slots].sort((a, b) => toMinutes(a.startTime) - toMinutes(b.startTime));
+  return ordered.find((slot) => toMinutes(slot.startTime) >= nowMinutes)
+    ?? ordered[ordered.length - 1]
+    ?? null;
 }
 
 function slotLabel(slot) {
@@ -364,14 +377,20 @@ export async function runMemberSelfCheckIn({ member, actorId, ctx, notes = null 
     tz: ctx.tz ?? "Asia/Kolkata",
     now,
   });
+  let slotsToMark = currentSlots;
   if (currentSlots.slots.length === 0) {
-    throw badRequest(
-      "You can mark attendance only while one of your enrolled class slots is active.",
-      "slot_not_active",
-    );
+    const nowMinutes = minutesInTz(now, ctx.tz ?? "Asia/Kolkata");
+    const fallbackSlot = selectOutOfWindowSlot(member, currentSlots.scheduledSlots, nowMinutes);
+    if (!fallbackSlot) {
+      throw badRequest(
+        "You can mark attendance only on a day when one of your enrolled class slots is scheduled.",
+        "slot_not_active",
+      );
+    }
+    slotsToMark = { ...currentSlots, slots: [fallbackSlot] };
   }
 
-  const activeSlotLabels = preferredSlotFirst(member, currentSlots.slots).map(slotLabel);
+  const activeSlotLabels = preferredSlotFirst(member, slotsToMark.slots).map(slotLabel);
   const result = await runCheckIn({
     gymId: member.gymId,
     actorId,
@@ -401,7 +420,7 @@ export async function runMemberSelfCheckIn({ member, actorId, ctx, notes = null 
       actorId,
       ctx,
       now,
-      currentSlots,
+      currentSlots: slotsToMark,
     });
     if (auto) {
       result.autoMarked = true;

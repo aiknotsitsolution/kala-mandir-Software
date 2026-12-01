@@ -110,6 +110,7 @@ export function toMember(doc) {
     qrStatus: doc.qrStatus,
     qrRotatedAt: iso(doc.qrRotatedAt),
     status: doc.status,
+    deactivatedAt: iso(doc.deactivatedAt),
     notes: doc.notes ?? null,
     plannedHoursPerDay: doc.plannedHoursPerDay ?? null,
     /** Preferred front-desk slot ("HH:mm-HH:mm"); null = no preference. */

@@ -184,12 +184,11 @@ export function MembersPage() {
             toast.error(error instanceof Error ? error.message : "Unable to change the student status.");
         }
     };
-    const handleDelete = async () => {
-        if (!deleting)
-            return false;
+    const handleDeleteMember = async (member) => {
         try {
-            await data.deleteMember(deleting.id);
-            toast.success(`${deleting.fullName} deleted`);
+            await data.deleteMember(member.id);
+            toast.success(`${member.fullName} deleted`);
+            setEditing(null);
             members.reload();
             return true;
         }
@@ -197,6 +196,11 @@ export function MembersPage() {
             toast.error(error instanceof Error ? error.message : "Unable to delete this student.");
             return false;
         }
+    };
+    const handleDelete = async () => {
+        if (!deleting)
+            return false;
+        return handleDeleteMember(deleting);
     };
     const rows = members.data?.items ?? [];
     const total = members.data?.total ?? 0;
@@ -431,11 +435,11 @@ export function MembersPage() {
         </Card>
       </Stagger>
 
-      <MemberFormDialog open={formOpen} onOpenChange={handleFormOpenChange} member={editing} plans={plans.data ?? []} onSave={handleSave}/>
+      <MemberFormDialog open={formOpen} onOpenChange={handleFormOpenChange} member={editing} plans={plans.data ?? []} onSave={handleSave} canDelete={canDelete} onDelete={handleDeleteMember}/>
 
       <ConfirmActionDialog open={deleting !== null} onOpenChange={(open) => {
             if (!open)
                 setDeleting(null);
-        }} icon={Trash2Icon} title={`Delete ${deleting?.fullName ?? "student"}?`} description="This permanently removes the student, their memberships, attendance and payment records. This action cannot be undone." cancelLabel="Keep student" confirmLabel="Delete student" onConfirm={handleDelete}/>
+        }} icon={Trash2Icon} title={`Delete ${deleting?.fullName ?? "student"}?`} description="This permanently removes the student account, memberships, attendance, class enrollments, notifications and portal login. Payment and audit history will be retained." cancelLabel="Keep student" confirmLabel="Delete student" onConfirm={handleDelete}/>
     </div>);
 }

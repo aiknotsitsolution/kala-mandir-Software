@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2Icon, PlusIcon } from "lucide-react";
+import { Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, } from "
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { PhotoPicker } from "@/components/shared/PhotoPicker";
+import { ConfirmActionDialog } from "./ConfirmActionDialog";
 import { useData } from "@/auth/AuthProvider";
 import { useAsync, useSubmitGuard } from "@/hooks";
 import { toDateOnly } from "@/lib/datetime";
@@ -150,11 +151,12 @@ function toCreateInput(values, method, recordPayment) {
  * and can record the opening payment. EDIT mode only touches the student's
  * personal fields — memberships are managed via renew on the detail page.
  */
-export function MemberFormDialog({ open, onOpenChange, member, plans, onSave, }) {
+export function MemberFormDialog({ open, onOpenChange, member, plans, onSave, canDelete = false, onDelete, }) {
     const [submitting, run] = useSubmitGuard();
     const navigate = useNavigate();
     const [recordPayment, setRecordPayment] = useState(false);
     const [paymentMethod, setPaymentMethod] = useState("cash");
+    const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
     const { register, handleSubmit, control, reset, watch, setValue, formState: { errors, dirtyFields }, } = useForm({
         resolver: zodResolver(memberFormSchema),
         defaultValues: emptyValues(),
@@ -249,7 +251,16 @@ export function MemberFormDialog({ open, onOpenChange, member, plans, onSave, })
         const msg = (firstKey && errors[firstKey]?.message) || "Please fix the highlighted fields before saving.";
         toast.error(msg);
     });
-    return (<Dialog open={open} onOpenChange={onOpenChange}>
+    const confirmDelete = async () => {
+        if (!member || !onDelete)
+            return false;
+        const deleted = await onDelete(member);
+        if (deleted)
+            onOpenChange(false);
+        return deleted;
+    };
+    return (<>
+      <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{isEdit ? "Edit student" : "Add student"}</DialogTitle>
@@ -575,6 +586,19 @@ export function MemberFormDialog({ open, onOpenChange, member, plans, onSave, })
 
             </>) : null}
 
+          {isEdit && canDelete ? (<>
+              <Separator />
+              <div className="flex flex-col gap-3 rounded-lg border border-destructive/25 bg-destructive/5 p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-medium text-foreground">Delete this student</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">Remove the account and its operational records.</p>
+                </div>
+                <Button type="button" variant="destructive" size="sm" onClick={() => setDeleteConfirmOpen(true)}>
+                  <Trash2Icon className="size-4"/> Delete student
+                </Button>
+              </div>
+            </>) : null}
+
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
@@ -586,5 +610,16 @@ export function MemberFormDialog({ open, onOpenChange, member, plans, onSave, })
           </DialogFooter>
         </form>
       </DialogContent>
-    </Dialog>);
+      </Dialog>
+      <ConfirmActionDialog
+        open={deleteConfirmOpen}
+        onOpenChange={setDeleteConfirmOpen}
+        icon={Trash2Icon}
+        title={`Delete ${member?.fullName ?? "student"}?`}
+        description="This permanently removes the student account, memberships, attendance, class enrollments, notifications and portal login. Payment and audit history will be retained."
+        cancelLabel="Keep student"
+        confirmLabel="Delete all student data"
+        onConfirm={confirmDelete}
+      />
+    </>);
 }

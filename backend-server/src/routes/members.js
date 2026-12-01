@@ -3,6 +3,8 @@ import { z } from "zod";
 import { Types } from "mongoose";
 import Member from "../models/Member.js";
 import User from "../models/User.js";
+import AppNotification from "../models/AppNotification.js";
+import AuthChallenge from "../models/AuthChallenge.js";
 import Tag from "../models/Tag.js";
 import MemberMembership from "../models/MemberMembership.js";
 import MembershipPlan from "../models/MembershipPlan.js";
@@ -12,6 +14,7 @@ import PaymentRecord from "../models/PaymentRecord.js";
 import ClassEnrollment from "../models/ClassEnrollment.js";
 import ClassSlot from "../models/ClassSlot.js";
 import SlotEnrollment from "../models/SlotEnrollment.js";
+import RefreshSession from "../models/RefreshSession.js";
 import StaffProfile from "../models/StaffProfile.js";
 import { withTransaction } from "../db.js";
 import { requireAuth, requireCap } from "../middleware/auth.js";
@@ -769,6 +772,10 @@ router.patch(
     {
       const current = await Member.findOne({ _id: member._id, gymId: ctx.gym._id }).session(session).lean();
       if (!current) throw notFound("Student not found");
+      if (input.status !== undefined && input.status !== current.status)
+      {
+        updates.deactivatedAt = input.status === "inactive" ? new Date() : null;
+      }
 
       const targetClassTags = classTagsFromInput(input, classTagsForMember(current));
       if (!targetClassTags.length && (
@@ -986,7 +993,7 @@ router.patch(
   }),
 );
 
-/** DELETE /api/members/:id — blocked when payment history exists (deactivate instead). */
+/** DELETE /api/members/:id — permanently removes the member and linked records. */
 router.delete(
   "/members/:id",
   requireAuth,
@@ -996,25 +1003,37 @@ router.delete(
     const ctx = await loadGymContext(req.user.gymId);
     const member = await findMemberOr404(ctx.gym._id, req.params.id);
 
-    const payments = await PaymentRecord.countDocuments({ memberId: member._id });
-    if (payments > 0)
-    {
-      throw badRequest(
-        "This student has payment history and cannot be deleted. Deactivate the student instead.",
-        "has_payments",
-      );
-    }
-
     await withTransaction(async (session) =>
     {
-      await Member.deleteOne({ _id: member._id }, { session });
-      await MemberMembership.deleteMany({ memberId: member._id }, { session });
-      await AttendanceRecord.deleteMany({ memberId: member._id }, { session });
-      await ClassEnrollment.deleteMany({ memberId: member._id }, { session });
+      const portalUsers = await User.find({ gymId: ctx.gym._id, memberId: member._id })
+        .select("_id")
+        .session(session)
+        .lean();
+      const portalUserIds = portalUsers.map((user) => user._id);
+
+      await Member.deleteOne({ _id: member._id, gymId: ctx.gym._id }, { session });
+      await MemberMembership.deleteMany({ gymId: ctx.gym._id, memberId: member._id }, { session });
+      await AttendanceRecord.deleteMany({ gymId: ctx.gym._id, memberId: member._id }, { session });
+      await ClassEnrollment.deleteMany({ gymId: ctx.gym._id, memberId: member._id }, { session });
+      await AppNotification.deleteMany({
+        gymId: ctx.gym._id,
+        $or: [
+          { memberId: member._id },
+          ...(portalUserIds.length ? [{ userId: { $in: portalUserIds } }] : []),
+        ],
+      }, { session });
+
+      if (portalUserIds.length)
+      {
+        await AuthChallenge.deleteMany({ userId: { $in: portalUserIds } }, { session });
+        await RefreshSession.deleteMany({ userId: { $in: portalUserIds } }, { session });
+        await User.deleteMany({ gymId: ctx.gym._id, _id: { $in: portalUserIds } }, { session });
+      }
+
       // Batch (slot) enrollments too — otherwise the deleted student lingers
       // as a "ghost" in every batch they were enroled in, inflating the
       // per-slot and group student counts on the attendance screen.
-      await SlotEnrollment.deleteMany({ memberId: member._id }, { session });
+      await SlotEnrollment.deleteMany({ gymId: ctx.gym._id, memberId: member._id }, { session });
       await writeAudit(
         {
           gymId: ctx.gym._id,
@@ -1045,7 +1064,14 @@ router.patch(
 
     const updated = await Member.findOneAndUpdate(
       { _id: member._id },
-      { $set: { status } },
+      {
+        $set: {
+          status,
+          deactivatedAt: status === "inactive"
+            ? (member.status === "inactive" ? member.deactivatedAt ?? null : new Date())
+            : null,
+        },
+      },
       { new: true },
     ).lean();
 
