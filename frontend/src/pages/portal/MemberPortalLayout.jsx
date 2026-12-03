@@ -1,13 +1,15 @@
 import { useCallback, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
-import { CheckIcon, Music2Icon, KeyRoundIcon, LogOutIcon, TriangleAlertIcon, UserIcon } from "lucide-react";
+import { CheckIcon, Loader2Icon, Music2Icon, KeyRoundIcon, LogOutIcon, QrCodeIcon, TriangleAlertIcon, UserIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NotificationBellPanel } from "@/components/shared/NotificationBellPanel";
 import { SmartImage } from "@/components/shared/SmartImage";
 import { useAuth, useData } from "@/auth/AuthProvider";
 import { useAsync } from "@/hooks";
 import { cn } from "@/lib/utils";
+import { renderQrDataUrl } from "@/lib/qr";
 import "./portal-paper.css";
 
 const NAV_ITEMS = [
@@ -35,6 +37,60 @@ function ReminderBanner({ rows, busy, onGotIt }) {
         </Button>
       </div>
     </div>);
+}
+function MemberQrButton() {
+    const data = useData();
+    const [open, setOpen] = useState(false);
+    const qr = useAsync(async () => {
+        const result = await data.getMyQr();
+        return {
+            status: result.status,
+            dataUrl: result.status === "active"
+                ? await renderQrDataUrl(result.token, { width: 400 })
+                : null,
+        };
+    }, [data], { enabled: open });
+
+    return (<>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        aria-label="Show my attendance QR"
+        title="Show my attendance QR"
+        onClick={() => setOpen(true)}
+      >
+        <QrCodeIcon className="size-5"/>
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>My attendance QR</DialogTitle>
+            <DialogDescription>Show this code to the front desk to check in.</DialogDescription>
+          </DialogHeader>
+          {qr.loading ? (
+            <div className="flex min-h-64 items-center justify-center" role="status" aria-label="Loading QR code">
+              <Loader2Icon className="size-7 animate-spin text-primary"/>
+            </div>
+          ) : qr.error ? (
+            <div className="space-y-3 text-center">
+              <p className="text-sm text-destructive">{qr.error}</p>
+              <Button type="button" variant="outline" onClick={qr.reload}>Try again</Button>
+            </div>
+          ) : qr.data?.status === "revoked" ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">
+              This QR code is disabled. Please contact the front desk.
+            </p>
+          ) : qr.data?.dataUrl ? (
+            <img
+              src={qr.data.dataUrl}
+              alt="Your personal attendance QR code"
+              className="mx-auto size-64 rounded-lg border bg-white p-3"
+            />
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    </>);
 }
 /**
  * Shell for the student self-service portal — deliberately NOT the staff
@@ -91,6 +147,7 @@ export function MemberPortalLayout() {
             await data.readMyReminder(item.id);
             reminders.reload();
         }} onMarkAllRead={clearReminders}/>
+            <MemberQrButton/>
 
             {/* The whole gray pill (name + avatar) is the dropdown trigger. */}
             <DropdownMenu>

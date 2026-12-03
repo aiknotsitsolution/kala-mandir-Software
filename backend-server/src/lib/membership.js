@@ -64,6 +64,14 @@ export function daysRemaining(membership, now = new Date(), timeZone = DEFAULT_G
   return Math.round((end.getTime() - today.getTime()) / 86_400_000);
 }
 
+/** Unused class quota expires 90 calendar days after the membership end date. */
+export function classQuotaGraceExpired(membership, now = new Date(), timeZone = DEFAULT_GYM_TIMEZONE) {
+  if (!membership?.endDate || membership.classQuota == null) return false;
+  const today = parseDateOnly(ymdInTz(now, timeZone));
+  const lastGraceDay = addDays(parseDateOnly(membership.endDate), 90);
+  return today > lastGraceDay;
+}
+
 /** Whether an attendance scan should be accepted for this membership. */
 export function checkEligibility({ memberStatus, membership, settings, now = new Date(), timeZone = DEFAULT_GYM_TIMEZONE, expiringSoonDays = 7 }) {
   const status = effectiveStatus(membership, memberStatus, now, expiringSoonDays, timeZone);

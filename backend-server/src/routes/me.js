@@ -124,8 +124,14 @@ router.get(
     // "2 classes left" / "1 class left" / "Expired" notifications on login.
     let quota = null;
     if (membership) {
-      quota = await quotaForMembership(membership);
-      await syncQuotaNotifications({ gymId: req.user.gymId, member, membership });
+      quota = await quotaForMembership(membership, null, { now: ctx.now, timeZone: ctx.tz });
+      await syncQuotaNotifications({
+        gymId: req.user.gymId,
+        member,
+        membership,
+        now: ctx.now,
+        timeZone: ctx.tz,
+      });
       if (memberJson) memberJson.quota = quota;
     }
 

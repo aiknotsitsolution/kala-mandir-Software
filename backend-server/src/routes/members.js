@@ -24,7 +24,7 @@ import { toMember, toMembership, toAttendance, toPayment, ymd } from "../lib/ser
 import { generateQrToken } from "../lib/qr.js";
 import { writeAudit, pick } from "../lib/audit.js";
 import { planEndDate, renewalStartDate, currentMembership, effectiveStatus } from "../lib/membership.js";
-import { quotaForPlan, quotaForRenewal, computeQuota } from "../lib/quota.js";
+import { quotaForPlan, quotaForRenewal, computeMembershipQuota } from "../lib/quota.js";
 import { parseDateOnly, ymdInTz } from "../lib/dates.js";
 import { loadGymContext } from "../services/context.js";
 import { decorateAllMembers, decorateMember } from "../services/members.js";
@@ -263,7 +263,7 @@ const MEMBER_AUDIT_KEYS = [
 
 /** Attach the derived class-quota ({attended, remaining, status, label}) and the
  *  student's latest payment method to a page of member rows. */
-async function attachQuotaToRows(rows)
+async function attachQuotaToRows(rows, ctx)
 {
   const ids = rows.map((r) => r.membership?.id).filter(Boolean);
   const memberIds = rows.map((r) => r.id).filter(Boolean);
@@ -288,8 +288,9 @@ async function attachQuotaToRows(rows)
   for (const row of rows)
   {
     const quota = row.membership?.classQuota ?? null;
-    row.quota =
-      quota == null ? null : computeQuota({ quota, attended: byId.get(String(row.membership.id)) ?? 0 });
+    row.quota = quota == null
+      ? null
+      : computeMembershipQuota(row.membership, byId.get(String(row.membership.id)) ?? 0, ctx.now, ctx.tz);
     row.paymentMethod = methodByMember.get(String(row.id)) ?? null;
   }
 }
@@ -398,7 +399,7 @@ router.get(
     const pageSize = intParam(req.query.pageSize, 10, { min: 5, max: 100 });
     const start = (page - 1) * pageSize;
     const items = rows.slice(start, start + pageSize);
-    await attachQuotaToRows(items);
+    await attachQuotaToRows(items, ctx);
     res.json({ items, total: rows.length, page, pageSize, statusCounts });
   }),
 );
@@ -1206,7 +1207,9 @@ router.post(
         .session(session)
         .lean();
       const current = currentMembership(existing);
-      const previousQuota = current ? await quotaForMembership(current, session) : null;
+      const previousQuota = current
+        ? await quotaForMembership(current, session, { now: ctx.now, timeZone: ctx.tz })
+        : null;
       const quotaSnapshot = quotaForRenewal(plan, previousQuota);
       // renewalStartDate expects date-only strings; lean docs hold BSON Dates.
       const currentForStart = current ? { endDate: ymd(current.endDate) } : null;

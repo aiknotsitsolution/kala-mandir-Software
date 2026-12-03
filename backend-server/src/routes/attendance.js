@@ -15,7 +15,7 @@ import { requireAuth, requireCap } from "../middleware/auth.js";
 import { asyncHandler, badRequest, notFound, forbidden } from "../lib/errors.js";
 import { parseBody, intParam, escapeRegExp } from "../middleware/validate.js";
 import { toAttendance, toClassSlot } from "../lib/serialize.js";
-import { computeQuota } from "../lib/quota.js";
+import { computeMembershipQuota } from "../lib/quota.js";
 import { currentMembership, daysRemaining } from "../lib/membership.js";
 import PaymentRecord from "../models/PaymentRecord.js";
 import { parseQrPayload } from "../lib/qr.js";
@@ -259,7 +259,7 @@ router.get(
       const membership = currentByMember.get(String(memberId));
       if (!membership || membership.classQuota == null) return null;
       const attended = attendedByMembership.get(String(membership._id)) ?? 0;
-      const q = computeQuota({ quota: membership.classQuota, attended });
+      const q = computeMembershipQuota(membership, attended, ctx.now, ctx.tz);
       return {
         quota: q.quota,
         attended: q.attended,
@@ -653,10 +653,12 @@ router.get(
         const membership = membershipById.get(String(row.membershipId)) ?? null;
         const quota =
           membership?.classQuota != null
-            ? computeQuota({
-                quota: membership.classQuota,
-                attended: attendedByMembership.get(String(row.membershipId)) ?? 0,
-              })
+            ? computeMembershipQuota(
+                membership,
+                attendedByMembership.get(String(row.membershipId)) ?? 0,
+                ctx.now,
+                ctx.tz,
+              )
             : null;
         return {
           ...toAttendance(

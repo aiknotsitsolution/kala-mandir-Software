@@ -21,7 +21,7 @@ import { parseQrPayload } from "../lib/qr.js";
 import { toAttendance } from "../lib/serialize.js";
 import { writeAudit } from "../lib/audit.js";
 import { withTransaction } from "../db.js";
-import { currentMembership } from "../lib/membership.js";
+import { currentMembership, classQuotaGraceExpired } from "../lib/membership.js";
 import { runCheckIn } from "./checkin.js";
 import { notifyIfOverPlanned, notifyExpiredScan } from "./overtime.js";
 import { markSlotAttendance } from "./classAttendance.js";
@@ -97,6 +97,13 @@ async function markExtraVisitAttendance({ gymId, member, actorId, ctx, now, dayK
         .session(session)
         .lean();
       const membership = currentMembership(memberships) ?? null;
+      if (
+        membership?.classQuota != null &&
+        classQuotaGraceExpired(membership, now, ctx.tz)
+      ) {
+        const quota = await quotaForMembership(membership, session, { now, timeZone: ctx.tz });
+        if (quota.attended < quota.quota) return null;
+      }
 
       const dedupeKey = `extra-visit:${String(memberId)}:${dayKey}:${visitNo}`;
       const existing = await AttendanceRecord.findOne({ gymId, memberId, dedupeKey })
@@ -149,8 +156,16 @@ async function markExtraVisitAttendance({ gymId, member, actorId, ctx, now, dayK
 
       let quota = null;
       if (membership) {
-        quota = await quotaForMembership(membership, session);
-        await syncQuotaNotifications({ gymId, member, membership, quota, session });
+        quota = await quotaForMembership(membership, session, { now, timeZone: ctx.tz });
+        await syncQuotaNotifications({
+          gymId,
+          member,
+          membership,
+          quota,
+          session,
+          now,
+          timeZone: ctx.tz,
+        });
       }
 
       return { attendance: toAttendance(attendance, member, null), visitNo, label, quota };
@@ -208,6 +223,12 @@ export function selectOutOfWindowSlot(member, slots, nowMinutes) {
   return ordered.find((slot) => toMinutes(slot.startTime) >= nowMinutes)
     ?? ordered[ordered.length - 1]
     ?? null;
+}
+
+export function slotsForSelfCheckIn(member, currentSlots, nowMinutes) {
+  if (currentSlots.slots.length > 0) return currentSlots;
+  const fallbackSlot = selectOutOfWindowSlot(member, currentSlots.scheduledSlots, nowMinutes);
+  return fallbackSlot ? { ...currentSlots, slots: [fallbackSlot] } : currentSlots;
 }
 
 function slotLabel(slot) {
@@ -377,18 +398,8 @@ export async function runMemberSelfCheckIn({ member, actorId, ctx, notes = null 
     tz: ctx.tz ?? "Asia/Kolkata",
     now,
   });
-  let slotsToMark = currentSlots;
-  if (currentSlots.slots.length === 0) {
-    const nowMinutes = minutesInTz(now, ctx.tz ?? "Asia/Kolkata");
-    const fallbackSlot = selectOutOfWindowSlot(member, currentSlots.scheduledSlots, nowMinutes);
-    if (!fallbackSlot) {
-      throw badRequest(
-        "You can mark attendance only on a day when one of your enrolled class slots is scheduled.",
-        "slot_not_active",
-      );
-    }
-    slotsToMark = { ...currentSlots, slots: [fallbackSlot] };
-  }
+  const nowMinutes = minutesInTz(now, ctx.tz ?? "Asia/Kolkata");
+  const slotsToMark = slotsForSelfCheckIn(member, currentSlots, nowMinutes);
 
   const activeSlotLabels = preferredSlotFirst(member, slotsToMark.slots).map(slotLabel);
   const result = await runCheckIn({

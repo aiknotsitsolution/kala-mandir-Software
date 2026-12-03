@@ -1,3 +1,5 @@
+import { classQuotaGraceExpired } from "./membership.js";
+
 /**
  * Class-quota business logic (server port used by API + tests).
  *
@@ -79,6 +81,15 @@ export function computeQuota({ quota, attended = 0 }) {
     label,
     countsAgainstQuota: true,
   };
+}
+
+/** Apply the post-membership grace period to a membership's remaining quota. */
+export function computeMembershipQuota(membership, attended = 0, now, timeZone) {
+  const quota = computeQuota({ quota: membership?.classQuota ?? null, attended });
+  if (quota.remaining > 0 && classQuotaGraceExpired(membership, now, timeZone)) {
+    return { ...quota, remaining: 0, status: "expired", label: "Expired" };
+  }
+  return quota;
 }
 
 /**

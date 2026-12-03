@@ -30,7 +30,7 @@ import AttendanceRecord from "../models/AttendanceRecord.js";
 import AppNotification from "../models/AppNotification.js";
 import StaffProfile from "../models/StaffProfile.js";
 import { writeAudit } from "../lib/audit.js";
-import { currentMembership, checkEligibility } from "../lib/membership.js";
+import { currentMembership, checkEligibility, classQuotaGraceExpired } from "../lib/membership.js";
 import { toAttendance, ymd } from "../lib/serialize.js";
 import { minutesInTz, parseDateOnly, ymdInTz, instantInTz } from "../lib/dates.js";
 import { quotaForMembership, syncQuotaNotifications } from "./quota.js";
@@ -46,6 +46,7 @@ export const CLASS_REJECTIONS = {
   not_a_slot_day: "That date is not one of this slot's scheduled days.",
   wrong_slot: "You are not the instructor for this slot.",
   no_membership: "This student has no active membership to bill classes against.",
+  class_quota_expired: "Unused classes expired after 90 days. Renew the plan to reactivate classes.",
   duplicate: "Already marked for this slot on that date.",
   invalid_date: "Pick a valid date for the class.",
 };
@@ -238,6 +239,18 @@ export async function markSlotAttendance({
       return rejected("no_membership", {}, member, null, null, session);
     }
 
+    const currentQuota = membership.classQuota == null
+      ? null
+      : await quotaForMembership(membership, session, { now, timeZone: tz });
+    if (
+      currentQuota &&
+      currentQuota.attended < currentQuota.quota &&
+      classQuotaGraceExpired(membership, now, tz)
+    )
+    {
+      return rejected("class_quota_expired", {}, member, membership, currentQuota, session);
+    }
+
     // 9. Duplicate guard — one mark per member per slot per date.
     const dayKey = sessionDayKey(sessionDate, tz);
     const dedupeKey = `slot:${slot._id}:${dayKey}`;
@@ -306,8 +319,8 @@ export async function markSlotAttendance({
     );
 
     // 11. Derive the fresh quota and sync notifications.
-    const quota = await quotaForMembership(membership, session);
-    await syncQuotaNotifications({ gymId, member, membership, quota, session });
+    const quota = await quotaForMembership(membership, session, { now, timeZone: tz });
+    await syncQuotaNotifications({ gymId, member, membership, quota, session, now, timeZone: tz });
 
     const planDoc = await MembershipPlan.findById(membership.planId).session(session).lean();
 
@@ -427,7 +440,7 @@ export async function markDemoAttendance({
       session,
     );
 
-    const quota = membership ? await quotaForMembership(membership, session) : null;
+    const quota = membership ? await quotaForMembership(membership, session, { now, timeZone: tz }) : null;
     const planDoc = membership
       ? await MembershipPlan.findById(membership.planId).session(session).lean()
       : null;
@@ -544,6 +557,25 @@ export async function markRosterAttendance({
 
       // Present, late, and leave count against quota; absent and holiday do not.
       const quotaCounted = status !== "absent" && status !== "holiday";
+      if (
+        membership &&
+        quotaCounted &&
+        membership.classQuota != null &&
+        classQuotaGraceExpired(membership, now, tz)
+      )
+      {
+        const quota = await quotaForMembership(membership, session, { now, timeZone: tz });
+        if (quota.attended < quota.quota)
+        {
+          return {
+            memberId: String(member._id),
+            fullName: member.fullName,
+            status: "rejected",
+            reason: "class_quota_expired",
+            message: CLASS_REJECTIONS.class_quota_expired,
+          };
+        }
+      }
 
       /** Upsert this member's mark for one slot session (dedupe-safe).
        *  Used for the picked slot AND every other enrolled slot of the day. */
@@ -602,8 +634,8 @@ export async function markRosterAttendance({
         let quota = null;
         if (membership)
         {
-          quota = await quotaForMembership(membership, session);
-          await syncQuotaNotifications({ gymId, member, membership, quota, session });
+          quota = await quotaForMembership(membership, session, { now, timeZone: tz });
+          await syncQuotaNotifications({ gymId, member, membership, quota, session, now, timeZone: tz });
         }
         return { attendance, quota };
       };

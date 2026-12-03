@@ -17,7 +17,7 @@
 
 import AttendanceRecord from "../models/AttendanceRecord.js";
 import AppNotification from "../models/AppNotification.js";
-import { computeQuota } from "../lib/quota.js";
+import { computeMembershipQuota, computeQuota } from "../lib/quota.js";
 import { ymd } from "../lib/serialize.js";
 
 /** Count of quota-counting attendance rows for a membership. */
@@ -28,10 +28,14 @@ export async function countQuotaAttendance(membershipId, session = null) {
 }
 
 /** Derived quota snapshot for a membership document (lean or hydrated). */
-export async function quotaForMembership(membership, session = null) {
+export async function quotaForMembership(
+  membership,
+  session = null,
+  { now = new Date(), timeZone } = {},
+) {
   if (!membership) return computeQuota({ quota: null, attended: 0 });
   const attended = await countQuotaAttendance(membership._id, session);
-  return computeQuota({ quota: membership.classQuota ?? null, attended });
+  return computeMembershipQuota(membership, attended, now, timeZone);
 }
 
 function quotaNotificationSpec(member, membership, quotaState) {
@@ -52,11 +56,14 @@ function quotaNotificationSpec(member, membership, quotaState) {
     return specs;
   }
   if (quotaState.status === "expired") {
+    const expiredUnusedClasses = quotaState.attended < quotaState.quota;
     specs.push({
       type: "quota_exhausted",
       dedupeKey: `${member._id}:${period}:quota_exhausted`,
-      title: "Class quota exhausted",
-      body: `${who} — all ${quotaState.quota} paid classes are used. Renew to book more.`,
+      title: expiredUnusedClasses ? "Unused classes expired" : "Class quota exhausted",
+      body: expiredUnusedClasses
+        ? `${who} — unused classes expired 90 days after the plan ended. Renew to reactivate classes.`
+        : `${who} — all ${quotaState.quota} paid classes are used. Renew to book more.`,
       severity: "warning",
       link,
     });
@@ -90,9 +97,16 @@ function quotaNotificationSpec(member, membership, quotaState) {
  * Safe to call repeatedly (dedupeKey makes it idempotent per threshold).
  * Returns the number of NEW notifications created.
  */
-export async function syncQuotaNotifications({ gymId, member, membership, session = null }) {
+export async function syncQuotaNotifications({
+  gymId,
+  member,
+  membership,
+  session = null,
+  now,
+  timeZone,
+}) {
   if (!member || !membership) return 0;
-  const quotaState = await quotaForMembership(membership, session);
+  const quotaState = await quotaForMembership(membership, session, { now, timeZone });
   const specs = quotaNotificationSpec(member, membership, quotaState);
   if (specs.length === 0) return 0;
 

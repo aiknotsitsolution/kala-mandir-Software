@@ -75,7 +75,9 @@ export async function decorateMember(memberDoc, ctx, session = null) {
   }
   const tagById = await loadTagMap(memberDoc.gymId);
   const member = toMemberWithMembership(memberDoc, current, plan, ctx);
-  member.quota = current ? await quotaForMembership(current, session) : null;
+  member.quota = current
+    ? await quotaForMembership(current, session, { now: ctx.now, timeZone: ctx.tz })
+    : null;
   const portalLogin = await User.findOne({ memberId: memberDoc._id, role: "member" })
     .select("emailVerified isActive passwordSetupRequired")
     .session(session)
