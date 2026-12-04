@@ -20,7 +20,7 @@ const MUTATING_METHODS = new Set([
     "createStaff", "updateStaff", "archiveStaff", "deleteStaff",
     "assignStaffSlots", "assignStaffStudents",
     "createClass", "updateClass", "cancelClass", "enroll", "cancelEnrollment", "setEnrollmentStatus",
-    "createClassSlot", "updateClassSlot", "archiveClassSlot", "enrollSlotStudent", "unenrollSlotStudent",
+    "createClassSlot", "updateClassSlot", "archiveClassSlot", "deleteClassSlot", "enrollSlotStudent", "unenrollSlotStudent",
     "markClassAttendance", "markDemoAttendance", "markRosterAttendance",
     "markNotificationRead", "markAllNotificationsRead", "generateNotifications",
 ]);

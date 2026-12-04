@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { Types } from "mongoose";
+import AttendanceRecord from "../models/AttendanceRecord.js";
 import ClassSlot from "../models/ClassSlot.js";
 import SlotEnrollment from "../models/SlotEnrollment.js";
 import Member from "../models/Member.js";
@@ -13,6 +14,7 @@ import { writeAudit, pick } from "../lib/audit.js";
 import { findInstructorConflict, toMinutes } from "../lib/schedule.js";
 import { loadGymContext } from "../services/context.js";
 import { CLASS_TAGS } from "../lib/constants.js";
+import { withTransaction } from "../db.js";
 
 const router = Router();
 
@@ -329,6 +331,60 @@ router.patch(
     });
     const [decorated] = await decorateSlots(req.user.gymId, [row]);
     res.json(decorated);
+  }),
+);
+
+/** DELETE /api/class-slots/:id — permanently delete a slot with no attendance history. */
+router.delete(
+  "/class-slots/:id",
+  requireAuth,
+  requireCap("slots.manage"),
+  asyncHandler(async (req, res) => {
+    await withTransaction(async (session) => {
+      if (!Types.ObjectId.isValid(String(req.params.id))) {
+        throw notFound("Class slot not found");
+      }
+      const slot = await ClassSlot.findOne({
+        _id: req.params.id,
+        gymId: req.user.gymId,
+      })
+        .session(session)
+        .lean();
+      if (!slot) throw notFound("Class slot not found");
+
+      const attendanceCount = await AttendanceRecord.countDocuments({
+        gymId: req.user.gymId,
+        classSlotId: slot._id,
+      }).session(session);
+      if (attendanceCount > 0) {
+        throw conflict(
+          "This slot has attendance history and cannot be permanently deleted. Archive it instead.",
+          "slot_has_attendance",
+        );
+      }
+
+      await SlotEnrollment.deleteMany(
+        { gymId: req.user.gymId, slotId: slot._id },
+        { session },
+      );
+      await ClassSlot.deleteOne(
+        { _id: slot._id, gymId: req.user.gymId },
+        { session },
+      );
+      await writeAudit(
+        {
+          gymId: req.user.gymId,
+          actorId: req.user.id,
+          entity: "class_slots",
+          entityId: String(slot._id),
+          action: "delete",
+          oldValues: pick(slot, SLOT_KEYS),
+        },
+        session,
+      );
+    });
+
+    res.status(204).end();
   }),
 );
 

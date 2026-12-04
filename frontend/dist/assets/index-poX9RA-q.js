@@ -15339,7 +15339,7 @@ const n4 = st.forwardRef(function (n, i) {
       },
       ...e,
     }),
-  i4 = "https://kala-mandir-software-api.onrender.com/api",
+  i4 = "http://localhost:8000/api",
   Jw = "Asia/Kolkata";
 function tx(e) {
   const n = e?.trim();

@@ -54,6 +54,7 @@ describe("MembersPage status cards", () => {
             }),
             listPlans: vi.fn(async () => []),
             listStaff: vi.fn(async () => []),
+            listClassSlots: vi.fn(async () => []),
         });
     });
 
@@ -85,5 +86,45 @@ describe("MembersPage status cards", () => {
         const row = student.closest("tr");
 
         expect(within(row).getAllByText("Inactive")).toHaveLength(2);
+    });
+
+    it("shows class capacity and prevents adding a student to a full slot", async () => {
+        const user = userEvent.setup();
+        mockData.listClassSlots = vi.fn(async () => [
+            {
+                id: "full-slot",
+                name: "Dance · Advanced",
+                classTag: "Dance",
+                isActive: true,
+                startTime: "09:00",
+                endTime: "10:00",
+                capacity: 2,
+                enrolledCount: 2,
+            },
+            {
+                id: "open-slot",
+                name: "Dance · Beginner",
+                classTag: "Dance",
+                isActive: true,
+                startTime: "10:00",
+                endTime: "11:00",
+                capacity: 4,
+                enrolledCount: 3,
+            },
+        ]);
+        renderPage();
+
+        await user.click(screen.getByRole("button", { name: "Add student" }));
+        await user.click(screen.getByRole("button", { name: "Dance" }));
+
+        const fullSlot = await screen.findByRole("button", { name: /Advanced/ });
+        expect(fullSlot).toBeDisabled();
+        expect(fullSlot).toHaveTextContent("2/2 enrolled · Full");
+
+        const openSlot = screen.getByRole("button", { name: /Beginner/ });
+        expect(openSlot).toBeEnabled();
+        expect(openSlot).toHaveTextContent("3/4 enrolled · 1 left");
+        await user.click(openSlot);
+        expect(screen.getByLabelText("Selected class capacity")).toHaveTextContent("1 left");
     });
 });

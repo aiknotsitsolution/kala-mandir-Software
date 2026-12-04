@@ -278,48 +278,6 @@ export function ClassesPage() {
         </div>
       </header>
 
-      {/* ------------------------------ Toolbar ------------------------------ */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-card/60 px-3 py-2.5">
-        {/* Section tabs — both sections live on this page */}
-        <div className="flex items-center gap-1 rounded-lg border border-border/60 bg-muted/40 p-1" role="group" aria-label="Page sections">
-          {tabButton("slots", "Class Slots", CalendarRangeIcon)}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Range navigator */}
-          <div className="flex items-center gap-0.5 rounded-lg border border-border/70 bg-card px-1 py-1">
-            <Button size="icon-sm" variant="ghost" aria-label="Previous period" onClick={() => step(-1)}>
-              <ChevronLeftIcon/>
-            </Button>
-            <button type="button" onClick={() => setAnchor(new Date())} title="Jump to today" className="flex items-center gap-1.5 rounded-md px-1.5 text-sm font-medium tabular transition-colors hover:bg-secondary">
-              <CalendarDaysIcon className="size-4 text-muted-foreground"/>
-              {range.label}
-            </button>
-            <Button size="icon-sm" variant="ghost" aria-label="Next period" onClick={() => step(1)}>
-              <ChevronRightIcon/>
-            </Button>
-          </div>
-
-          {/* Granularity */}
-          <Select value={view} onValueChange={(value) => {
-                if (VIEW_OPTIONS.includes(value))
-                    setView(value);
-            }}>
-            <SelectTrigger className="w-28" aria-label="Schedule granularity">
-              <SelectValue/>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="day">Day</SelectItem>
-              <SelectItem value="week">Week</SelectItem>
-              <SelectItem value="month">Month</SelectItem>
-            </SelectContent>
-          </Select>
-
-          {canManage ? (<Button onClick={openCreate}>
-              <PlusIcon className="size-4"/> Add Class
-            </Button>) : null}
-        </div>
-      </div>
 
       {/* ------------------------------ Class Slots ------------------------------ */}
       {activeTab === "slots" ? (<ClassSlotsSection/>) : null}

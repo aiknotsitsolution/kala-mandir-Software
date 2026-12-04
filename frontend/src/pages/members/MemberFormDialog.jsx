@@ -28,13 +28,23 @@ const GENDER_OPTIONS = [
 ];
 const PAYMENT_METHODS = ["cash", "upi", "card", "bank_transfer", "other"];
 function ClassSlotButton({ slot, active, onClick, children }) {
-    return (<button type="button" aria-pressed={active} onClick={onClick} className={`rounded-lg border px-3 py-1.5 text-left text-xs font-medium transition-colors ${active
+    const enrolled = slot.enrolledCount ?? 0;
+    const full = slot.capacity != null && enrolled >= slot.capacity;
+    const remaining = slot.capacity == null ? null : Math.max(0, slot.capacity - enrolled);
+    return (<button type="button" aria-pressed={active} disabled={full && !active} onClick={onClick} className={`rounded-lg border px-3 py-1.5 text-left text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${active
         ? "border-primary bg-primary/10 text-primary"
         : "border-border/60 bg-background text-muted-foreground hover:bg-accent"}`}>
       <span className="flex flex-col">
         <span className="font-semibold">{children}</span>
         <span>{slot.name.startsWith(`${slot.classTag} · `) ? slot.name.slice(slot.classTag.length + 3) : slot.name}</span>
         <span className="text-[10px] opacity-75">{timeSlotLabel({ start: slot.startTime, end: slot.endTime })}</span>
+        <span className={`mt-0.5 text-[10px] ${full ? "font-semibold text-destructive opacity-100" : "opacity-75"}`}>
+          {slot.capacity == null
+            ? `${enrolled} enrolled · Unlimited capacity`
+            : full
+                ? `${enrolled}/${slot.capacity} enrolled · Full`
+                : `${enrolled}/${slot.capacity} enrolled · ${remaining} left`}
+        </span>
       </span>
     </button>);
 }
@@ -179,9 +189,14 @@ export function MemberFormDialog({ open, onOpenChange, member, plans, onSave, ca
         () => Array.isArray(watchedClassTagValue) ? watchedClassTagValue : [],
         [watchedClassTagValue],
     );
+    const watchedClassSlotIds = watch("classSlotIds") ?? [];
     const slots = useMemo(
         () => (classSlots.data ?? []).filter((slot) => slot.isActive && watchedClassTags.includes(slot.classTag)),
         [classSlots.data, watchedClassTags],
+    );
+    const selectedClassSlots = useMemo(
+        () => slots.filter((slot) => watchedClassSlotIds.includes(slot.id)),
+        [slots, watchedClassSlotIds],
     );
     /** Active staff — drives the "Assigned trainer" picker. */
     const staffList = useAsync(() => data.listStaff(false), [data]);
@@ -456,6 +471,22 @@ export function MemberFormDialog({ open, onOpenChange, member, plans, onSave, ca
                     </SelectContent>
                   </Select>)}/>) : null}
               <p className="text-[11px] text-muted-foreground">Shows next to this student on the attendance sheet.</p>
+              {selectedClassSlots.length > 0 ? (
+                <div className="space-y-1 rounded-md border border-border/60 bg-muted/30 px-2.5 py-2" aria-label="Selected class capacity">
+                  {selectedClassSlots.map((slot) => {
+                    const enrolled = slot.enrolledCount ?? 0;
+                    const remaining = slot.capacity == null ? null : Math.max(0, slot.capacity - enrolled);
+                    return (
+                      <p key={slot.id} className="text-[11px] text-muted-foreground">
+                        <span className="font-medium text-foreground">{slot.name}:</span>{" "}
+                        {slot.capacity == null
+                          ? `${enrolled} enrolled · Unlimited capacity`
+                          : `${enrolled}/${slot.capacity} enrolled · ${remaining} left`}
+                      </p>
+                    );
+                  })}
+                </div>
+              ) : null}
             </div>
 
             <div className="space-y-2">

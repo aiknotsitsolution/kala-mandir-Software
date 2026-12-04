@@ -1047,6 +1047,12 @@ export function AttendancePage() {
           </div>
         ) : null}
         <TabsContent value="mark">
+        <div className="mb-3 flex justify-end">
+          <Button type="button" variant="outline" className="gap-2" onClick={() => handleQrDialogOpenChange(true)}>
+            <QrCodeIcon className="size-4"/>
+            Mark by student QR
+          </Button>
+        </div>
      
         {/* Mobile: roster filters sit right under the tab bar, outside the
             card — the roster below is its own card (mobile-first spec). */}

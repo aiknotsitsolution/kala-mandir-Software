@@ -173,7 +173,6 @@ router.get(
   }),
 );
 
-/** GET /api/dashboard/revenue-trend?months=6 → MonthRevenue[] */
 /** GET /api/dashboard/revenue-trend?months=6 → DayRevenue[] (financial roles only) */
 router.get(
   "/dashboard/revenue-trend",
@@ -237,7 +236,6 @@ router.get(
           $group: {
             _id: "$planId",
             count: { $sum: 1 },
-            value: { $sum: "$price" },
           },
         },
       ]),
@@ -251,7 +249,6 @@ router.get(
           planId: String(g._id),
           planName: planById.get(String(g._id))?.name ?? "Plan",
           count: g.count,
-          value: round2(g.value),
         }))
         .sort((a, b) => b.count - a.count),
     );

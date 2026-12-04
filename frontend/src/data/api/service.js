@@ -611,6 +611,9 @@ export class ApiDataService {
     async archiveClassSlot(id) {
         return apiPatch(`/class-slots/${encodeURIComponent(id)}/archive`);
     }
+    async deleteClassSlot(id) {
+        await apiDelete(`/class-slots/${encodeURIComponent(id)}`);
+    }
     async listSlotStudents(slotId) {
         const rows = await apiGet(`/class-slots/${encodeURIComponent(slotId)}/students`);
         return rows ?? [];

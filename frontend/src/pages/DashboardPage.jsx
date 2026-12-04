@@ -105,12 +105,6 @@ export function DashboardPage() {
         return <ErrorState message={stats.error} onRetry={stats.reload} title="Unable to load the dashboard"/>;
     }
 
-    const totalThisMonth = (stats.data?.monthlyRevenue ?? 0) + (stats.data?.pendingAmount ?? 0);
-    const collected = stats.data?.monthlyRevenue ?? 0;
-    const remaining = stats.data?.pendingAmount ?? 0;
-    const collectedPct = totalThisMonth > 0 ? (collected / totalThisMonth) * 100 : null;
-    const remainingPct = totalThisMonth > 0 ? (remaining / totalThisMonth) * 100 : null;
-
     const distributionRows = (distribution.data ?? []).filter((d) => d.count > 0);
     const distributionTotal = distributionRows.reduce((sum, d) => sum + d.count, 0);
     const revenueRows = revenue.data ?? [];
@@ -118,6 +112,9 @@ export function DashboardPage() {
 
     return (<div className="space-y-3">
       <HeroBanner todayClassCount={todayClasses.data ? todayClasses.data.length : undefined} canAddStudent={can(role, "members.create")} canMarkAttendance={can(role, "attendance.mark")}/>
+      {todayClasses.error ? (
+        <ErrorState title="Unable to load today's classes" message={todayClasses.error} onRetry={todayClasses.reload}/>
+      ) : null}
 
       {isNewGym ? (<FadeIn>
           <div className="paper-surface paper-lift relative overflow-hidden rounded-xl border-0">
@@ -155,16 +152,15 @@ export function DashboardPage() {
         <MetricCard index={3} label="Today's check-ins" value={stats.data?.todayAttendance ?? 0} icon={<CameraIcon className="size-[18px]"/>} hint={`${stats.data?.currentCheckIns ?? 0} currently inside`} accent={{ bg: "var(--km-wine)", fg: "var(--km-ivory)" }} to={`/attendance/history?from=${todayYmd}&to=${todayYmd}`}/>
       </div>
 
-      {/* This month: Total | Collected | Remaining — rupee figures are
-          financial-role only (trainers never see them). */}
+      {/* Financial figures are available only to roles with payments.view. */}
       {canViewPayments ? (<div className="grid gap-3 sm:grid-cols-3">
-        <FinancialCard index={0} label="Total this month" value={totalThisMonth} format={(n) => formatINR(n)} icon={<IndianRupeeIcon className="size-[18px]"/>} hint="Collected + remaining" accent={{ bg: "var(--km-burgundy)", fg: "var(--km-ivory)" }} amountColor="var(--km-burgundy)" to="/payments"/>
-        <FinancialCard index={1} label="Collected" value={collected} format={(n) => formatINR(n)} icon={<BanknoteIcon className="size-[18px]"/>} hint={revenueDelta !== null
+        <FinancialCard index={0} label="Collected this month" value={stats.data?.monthlyRevenue ?? 0} format={(n) => formatINR(n)} icon={<BanknoteIcon className="size-[18px]"/>} hint={revenueDelta !== null
             ? `${revenueDelta >= 0 ? "+" : ""}${revenueDelta}% vs last month`
-            : "Payments received this month"} accent={{ bg: "var(--success)", fg: "#F1FAF5" }} amountColor="var(--success)" barColor="var(--success)" barPct={collectedPct} to="/payments?status=paid"/>
-        <FinancialCard index={2} label="Remaining" value={remaining} format={(n) => formatINR(n)} icon={<WalletIcon className="size-[18px]"/>} hint={stats.data?.pendingPayments
+            : "Payments received this month"} accent={{ bg: "var(--success)", fg: "#F1FAF5" }} amountColor="var(--success)" to="/payments?status=paid"/>
+        <FinancialCard index={1} label="Pending dues" value={stats.data?.pendingAmount ?? 0} format={(n) => formatINR(n)} icon={<WalletIcon className="size-[18px]"/>} hint={stats.data?.pendingPayments
             ? `${stats.data.pendingPayments} member${stats.data.pendingPayments === 1 ? "" : "s"} with dues`
-            : "No outstanding dues"} accent={{ bg: "var(--destructive)", fg: "#FFF3F1" }} amountColor="var(--destructive)" barColor="var(--destructive)" barPct={remainingPct} to="/payments?status=pending"/>
+            : "No outstanding dues"} accent={{ bg: "var(--destructive)", fg: "#FFF3F1" }} amountColor="var(--destructive)" to="/payments?status=pending"/>
+        <FinancialCard index={2} label="Collected all time" value={stats.data?.totalPayments ?? 0} format={(n) => formatINR(n)} icon={<IndianRupeeIcon className="size-[18px]"/>} hint="All recorded paid and partial payments" accent={{ bg: "var(--km-burgundy)", fg: "var(--km-ivory)" }} amountColor="var(--km-burgundy)" to="/payments"/>
       </div>) : null}
 
       {/* Analytics: attendance trend + plan mix */}
@@ -179,7 +175,9 @@ export function DashboardPage() {
                   </button>))}
               </div>}/>
             <div className="h-[212px] px-2 pt-3 pb-4">
-              {trend.loading ? (<Skeleton className="size-full"/>) : trend.data && trend.data.length > 0 ? (<ResponsiveContainer width="100%" height="100%">
+              {trend.loading ? (<Skeleton className="size-full"/>) : trend.error ? (
+                <ErrorState title="Unable to load attendance trend" message={trend.error} onRetry={trend.reload}/>
+              ) : trend.data && trend.data.length > 0 ? (<ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={trend.data} margin={{ top: 6, right: 10, left: -18, bottom: 0 }}>
                     <defs>
                       <linearGradient id="attendanceFill" x1="0" y1="0" x2="0" y2="1">
@@ -202,7 +200,9 @@ export function DashboardPage() {
           <section className={PANEL} aria-label="Plan mix">
             <PanelHeader title="Plan mix" subtitle="Active memberships"/>
             <div className="px-4 pt-2 pb-4">
-              {distribution.loading ? (<Skeleton className="h-[200px] w-full"/>) : distributionRows.length > 0 ? (<div className="flex flex-col items-center gap-4 sm:flex-row lg:flex-col xl:flex-row">
+              {distribution.loading ? (<Skeleton className="h-[200px] w-full"/>) : distribution.error ? (
+                <ErrorState title="Unable to load plan mix" message={distribution.error} onRetry={distribution.reload}/>
+              ) : distributionRows.length > 0 ? (<div className="flex flex-col items-center gap-4 sm:flex-row lg:flex-col xl:flex-row">
                   <div className="relative h-[168px] w-[150px] shrink-0">
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
@@ -276,8 +276,135 @@ export function DashboardPage() {
         </section>
       </FadeIn>
 
-      {/* Lower grid: revenue · check-ins · new students · expiring — the
-          revenue panel is financial-role only. */}
-   
+      <div className={`grid gap-3 ${canViewPayments ? "lg:grid-cols-[1.25fr_1fr]" : "lg:grid-cols-1"}`}>
+        {canViewPayments ? (
+          <FadeIn delay={0.15}>
+            <section className={PANEL} aria-label="Revenue trend">
+              <PanelHeader title="Revenue trend" subtitle="Monthly collected payments" action={<PanelLink to="/payments">View payments</PanelLink>}/>
+              <div className="h-[232px] px-2 pt-3 pb-4">
+                {revenue.loading ? (<Skeleton className="size-full"/>) : revenue.error ? (
+                  <ErrorState title="Unable to load revenue trend" message={revenue.error} onRetry={revenue.reload}/>
+                ) : revenueRows.some((row) => row.revenue > 0) ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={revenueRows} margin={{ top: 8, right: 12, left: 4, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="4 4" stroke="var(--border)" vertical={false}/>
+                      <XAxis dataKey="label" tick={{ fontSize: 10.5, fill: "var(--muted-foreground)" }} axisLine={false} tickLine={false}/>
+                      <YAxis tickFormatter={(value) => formatINR(Number(value))} tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} axisLine={false} tickLine={false} width={72}/>
+                      <Tooltip content={<ChartTooltipCard isCurrency/>} cursor={{ fill: "var(--muted)", opacity: 0.35 }}/>
+                      <Bar dataKey="revenue" name="Collected" radius={[4, 4, 0, 0]}>
+                        {revenueRows.map((row, index) => (
+                          <Cell key={row.month} fill={index === currentMonthIdx ? "var(--km-gold)" : CHART_COLORS[0]}/>
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <EmptyState title="No revenue yet" description="Payments received in the last six months will appear here." className="h-full py-6"/>
+                )}
+              </div>
+            </section>
+          </FadeIn>
+        ) : null}
+
+        <FadeIn delay={0.2}>
+          <section className={PANEL} aria-label="Recent check-ins">
+            <PanelHeader title="Recent check-ins" subtitle="Latest studio visits" action={<PanelLink to="/attendance/history">View history</PanelLink>}/>
+            <div className="space-y-2 px-4 py-3">
+              {recentCheckIns.loading ? (
+                Array.from({ length: 5 }).map((_, index) => <Skeleton key={index} className="h-12 w-full"/>)
+              ) : recentCheckIns.error ? (
+                <ErrorState title="Unable to load recent check-ins" message={recentCheckIns.error} onRetry={recentCheckIns.reload}/>
+              ) : (recentCheckIns.data ?? []).length > 0 ? (
+                recentCheckIns.data.map((record) => {
+                  const inside = record.status === "checked_in";
+                  const content = (
+                    <>
+                      <SmartImage src={record.memberPhoto} name={record.memberName ?? "Student"} className="size-9 shrink-0"/>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-foreground">{record.memberName ?? "Unknown student"}</span>
+                        <span className="block truncate text-[11px] text-muted-foreground">
+                          {formatDateTime(record.checkIn)} · {relativeTime(record.checkIn)}
+                        </span>
+                      </span>
+                      <span className={`shrink-0 text-[11px] font-medium ${inside ? "text-success" : "text-muted-foreground"}`}>
+                        {inside ? "Inside" : "Checked out"}
+                      </span>
+                    </>
+                  );
+                  return record.memberId ? (
+                    <Link key={record.id} to={`/members/${encodeURIComponent(record.memberId)}`} className="flex items-center gap-3 rounded-lg border border-border/60 p-2.5 transition-colors hover:bg-muted/50">
+                      {content}
+                    </Link>
+                  ) : (
+                    <div key={record.id} className="flex items-center gap-3 rounded-lg border border-border/60 p-2.5">
+                      {content}
+                    </div>
+                  );
+                })
+              ) : (
+                <EmptyState title="No check-ins yet" description="The latest studio visits will appear here." className="py-6"/>
+              )}
+            </div>
+          </section>
+        </FadeIn>
+      </div>
+
+      <div className="grid gap-3 lg:grid-cols-2">
+        <FadeIn delay={0.25}>
+          <section className={PANEL} aria-label="New students">
+            <PanelHeader title="New students" subtitle="Recently added to the studio" action={<PanelLink to="/members">View students</PanelLink>}/>
+            <div className="space-y-2 px-4 py-3">
+              {recentMembers.loading ? (
+                Array.from({ length: 4 }).map((_, index) => <Skeleton key={index} className="h-12 w-full"/>)
+              ) : recentMembers.error ? (
+                <ErrorState title="Unable to load recent students" message={recentMembers.error} onRetry={recentMembers.reload}/>
+              ) : (recentMembers.data ?? []).length > 0 ? (
+                recentMembers.data.map((member) => (
+                  <Link key={member.id} to={`/members/${encodeURIComponent(member.id)}`} className="flex items-center gap-3 rounded-lg border border-border/60 p-2.5 transition-colors hover:bg-muted/50">
+                    <SmartImage src={member.photoUrl} name={member.fullName ?? "Student"} className="size-9 shrink-0"/>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-foreground">{member.fullName}</span>
+                      <span className="block truncate text-[11px] text-muted-foreground">
+                        Joined {formatDate(member.joinDate)} · Added {relativeTime(member.createdAt)}
+                      </span>
+                    </span>
+                    <StatusBadge status={member.effectiveStatus}/>
+                  </Link>
+                ))
+              ) : (
+                <EmptyState title="No students yet" description="New student profiles will appear here." className="py-6"/>
+              )}
+            </div>
+          </section>
+        </FadeIn>
+
+        <FadeIn delay={0.3}>
+          <section className={PANEL} aria-label="Upcoming expiries">
+            <PanelHeader title="Upcoming expiries" subtitle="Memberships ending soonest" action={<PanelLink to="/members?status=expiring_soon">View expiring students</PanelLink>}/>
+            <div className="space-y-2 px-4 py-3">
+              {expirations.loading ? (
+                Array.from({ length: 4 }).map((_, index) => <Skeleton key={index} className="h-12 w-full"/>)
+              ) : expirations.error ? (
+                <ErrorState title="Unable to load upcoming expiries" message={expirations.error} onRetry={expirations.reload}/>
+              ) : (expirations.data ?? []).length > 0 ? (
+                expirations.data.map((member) => (
+                  <Link key={member.id} to={`/members/${encodeURIComponent(member.id)}`} className="flex items-center gap-3 rounded-lg border border-border/60 p-2.5 transition-colors hover:bg-muted/50">
+                    <SmartImage src={member.photoUrl} name={member.fullName ?? "Student"} className="size-9 shrink-0"/>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-foreground">{member.fullName}</span>
+                      <span className="block truncate text-[11px] text-muted-foreground">
+                        {member.planName ?? "Membership"} · Ends {formatDate(member.membership?.endDate ?? member.endDate)}
+                      </span>
+                    </span>
+                    <StatusBadge status={member.effectiveStatus}/>
+                  </Link>
+                ))
+              ) : (
+                <EmptyState title="No upcoming expiries" description="Memberships nearing their end date will appear here." className="py-6"/>
+              )}
+            </div>
+          </section>
+        </FadeIn>
+      </div>
     </div>);
 }
