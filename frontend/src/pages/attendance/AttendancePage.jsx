@@ -30,10 +30,9 @@ import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer,
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SmartImage } from "@/components/shared/SmartImage";
@@ -425,7 +424,7 @@ export function AttendancePage() {
     const [qrSaving, setQrSaving] = useState(false);
     const [qrStudent, setQrStudent] = useState(null);
     const [qrClasses, setQrClasses] = useState([]);
-    const [qrSlotId, setQrSlotId] = useState("");
+    const [qrSlotIds, setQrSlotIds] = useState([]);
     const qrBusyRef = useRef(false);
     const lastQrRef = useRef({ text: "", at: 0 });
     const [savingId, setSavingId] = useState(null); // single-row save (edit mode)
@@ -588,7 +587,7 @@ export function AttendancePage() {
             const result = await data.lookupStudentClassesByQr(token);
             setQrStudent(result.member);
             setQrClasses(result.classes ?? []);
-            setQrSlotId(result.classes?.length === 1 ? result.classes[0].id : "");
+            setQrSlotIds((result.classes ?? []).map((classSlot) => classSlot.id));
         }
         catch (error) {
             toast.error(error instanceof Error ? error.message : "Unable to look up this student QR code.");
@@ -602,7 +601,7 @@ export function AttendancePage() {
     const clearQrStudent = () => {
         setQrStudent(null);
         setQrClasses([]);
-        setQrSlotId("");
+        setQrSlotIds([]);
         setQrCameraStatus({ state: "idle" });
         setQrAttempt((attempt) => attempt + 1);
     };
@@ -611,24 +610,26 @@ export function AttendancePage() {
         if (!open) clearQrStudent();
     };
     const markQrStudent = async () => {
-        if (!qrStudent || !qrSlotId) return;
+        if (!qrStudent || qrSlotIds.length === 0) return;
         setQrSaving(true);
         try {
-            const result = await data.markRosterAttendance({
-                slotId: qrSlotId,
+            const result = await data.markStudentQrAttendance({
+                memberId: qrStudent.id,
+                slotIds: qrSlotIds,
                 date: markDate,
-                marks: [{ memberId: qrStudent.id, status: "present" }],
             });
-            const markResult = result.results?.[0];
-            if (result.status !== "ok" || markResult?.status !== "ok") {
-                toast.error(markResult?.message ?? result.message ?? "Could not save attendance.");
-                return;
+            const marked = (result.results ?? []).filter((row) => row.status === "ok");
+            const failed = (result.results ?? []).filter((row) => row.status !== "ok");
+            if (marked.length > 0) {
+                toast.success(`Attendance marked for ${qrStudent.fullName} · ${marked.map((row) => row.className).join(", ")}`);
             }
-            const className = qrClasses.find((classSlot) => classSlot.id === qrSlotId)?.name ?? "selected class";
-            toast.success(`Attendance marked for ${qrStudent.fullName} · ${className}`);
-            if (loadedQuery?.slotIds?.includes(qrSlotId)) roster.reload();
+            if (failed.length > 0 || marked.length === 0) {
+                const message = failed[0]?.message ?? result.message ?? "Could not save attendance.";
+                toast.error(`${failed.length || qrSlotIds.length} ${failed.length === 1 ? "class" : "classes"} could not be marked: ${message}`);
+            }
+            if (loadedQuery?.slotIds?.some((slotId) => marked.some((row) => row.slotId === slotId))) roster.reload();
             summary.reload();
-            handleQrDialogOpenChange(false);
+            if (failed.length === 0 && marked.length === qrSlotIds.length) handleQrDialogOpenChange(false);
         }
         catch (error) {
             toast.error(error instanceof Error ? error.message : "Unable to mark this student's attendance.");
@@ -1691,7 +1692,7 @@ export function AttendancePage() {
           <DialogHeader>
             <DialogTitle>Mark attendance by student QR</DialogTitle>
             <DialogDescription>
-              Scan the student's personal QR code, choose their class, and mark attendance for {markDate}.
+              Scan the student's personal QR code. All enrolled classes are selected; class time does not limit attendance. Marking date: {markDate}.
             </DialogDescription>
           </DialogHeader>
           {qrStudent ? (
@@ -1705,17 +1706,20 @@ export function AttendancePage() {
               </div>
               {qrClasses.length > 0 ? (
                 <div className="space-y-2">
-                  <Label htmlFor="qr-class-select">Class</Label>
-                  <Select value={qrSlotId} onValueChange={setQrSlotId}>
-                    <SelectTrigger id="qr-class-select" aria-label="Class for scanned student">
-                      <SelectValue placeholder="Choose a class"/>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {qrClasses.map((classSlot) => (
-                        <SelectItem key={classSlot.id} value={classSlot.id}>{classSlot.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <p className="text-sm font-medium">Enrolled classes</p>
+                  {qrClasses.map((classSlot) => (
+                    <label key={classSlot.id} className="flex cursor-pointer items-center gap-3 rounded-md border p-3">
+                      <Checkbox
+                        checked={qrSlotIds.includes(classSlot.id)}
+                        onCheckedChange={(checked) => setQrSlotIds((selected) => checked
+                            ? [...new Set([...selected, classSlot.id])]
+                            : selected.filter((slotId) => slotId !== classSlot.id))}
+                        aria-label={`Select ${classSlot.name}`}
+                        disabled={qrSaving}
+                      />
+                      <span className="text-sm">{classSlot.name}</span>
+                    </label>
+                  ))}
                 </div>
               ) : (
                 <p className="rounded-lg border border-border/70 p-3 text-sm text-muted-foreground">
@@ -1726,7 +1730,7 @@ export function AttendancePage() {
                 <Button type="button" variant="outline" onClick={clearQrStudent} disabled={qrSaving}>
                   Scan another student
                 </Button>
-                <Button type="button" onClick={markQrStudent} disabled={!qrSlotId || qrSaving}>
+                <Button type="button" onClick={markQrStudent} disabled={qrSlotIds.length === 0 || qrSaving}>
                   {qrSaving ? <Loader2Icon className="size-4 animate-spin"/> : <CheckIcon className="size-4"/>}
                   Mark present
                 </Button>

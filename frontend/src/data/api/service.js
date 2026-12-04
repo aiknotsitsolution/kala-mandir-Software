@@ -634,6 +634,9 @@ export class ApiDataService {
     async lookupStudentClassesByQr(token) {
         return apiPost("/attendance/class-qr-lookup", { token });
     }
+    async markStudentQrAttendance(input) {
+        return apiPost("/attendance/class-qr-mark", input);
+    }
     async markClassAttendance(input) {
         return apiPost("/attendance/class-mark", input);
     }

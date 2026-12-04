@@ -131,6 +131,16 @@ const classQrLookupSchema = z.object({
   token: z.string().min(1, "Student QR token is required"),
 });
 
+const classQrMarkSchema = z.object({
+  memberId: z.string().regex(/^[a-f\d]{24}$/i, "Student ID is invalid"),
+  slotIds: z
+    .array(z.string().regex(/^[a-f\d]{24}$/i, "Class slot ID is invalid"))
+    .min(1, "Select at least one class")
+    .max(20, "Select no more than 20 classes")
+    .transform((ids) => [...new Set(ids)]),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD").nullish(),
+});
+
 /** POST /api/attendance/class-qr-lookup { token } → member + enrolled active classes. */
 router.post(
   "/attendance/class-qr-lookup",
@@ -189,6 +199,82 @@ router.post(
         id: String(classSlot._id),
         name: classSlot.name,
       })),
+    });
+  }),
+);
+
+/** POST /api/attendance/class-qr-mark → mark selected enrolled classes without a slot-time window. */
+router.post(
+  "/attendance/class-qr-mark",
+  requireAuth,
+  requireCap("attendance.mark"),
+  asyncHandler(async (req, res) => {
+    const input = parseBody(classQrMarkSchema, req.body);
+    const member = await Member.findOne({
+      _id: input.memberId,
+      gymId: req.user.gymId,
+    })
+      .select("_id status qrStatus")
+      .lean();
+    if (!member) throw notFound("Student not found");
+    if (member.status !== "active") throw badRequest("This student is inactive.", "member_inactive");
+    if (member.qrStatus !== "active") throw badRequest("This student QR code has been revoked.", "invalid_qr");
+
+    const enrollments = await SlotEnrollment.find({
+      gymId: req.user.gymId,
+      memberId: member._id,
+      slotId: { $in: input.slotIds },
+      status: "enrolled",
+    })
+      .select("slotId")
+      .lean();
+    const enrolledSlotIds = new Set(enrollments.map((row) => String(row.slotId)));
+    if (input.slotIds.some((slotId) => !enrolledSlotIds.has(slotId))) {
+      throw forbidden("The student is not enrolled in every selected class.", "not_enrolled");
+    }
+
+    const slots = await ClassSlot.find({
+      gymId: req.user.gymId,
+      _id: { $in: input.slotIds },
+      isActive: true,
+    })
+      .select("_id name")
+      .lean();
+    const slotById = new Map(slots.map((slot) => [String(slot._id), slot]));
+    if (input.slotIds.some((slotId) => !slotById.has(slotId))) {
+      throw badRequest("One or more selected classes are inactive.", "slot_inactive");
+    }
+
+    const ctx = await loadGymContext(req.user.gymId);
+    const results = [];
+    let markedDate = input.date ?? null;
+    for (const slotId of input.slotIds) {
+      const attendance = await markRosterAttendance({
+        gymId: req.user.gymId,
+        actorId: req.user.id,
+        actorRole: req.user.role,
+        slotId,
+        date: input.date ?? null,
+        marks: [{ memberId: String(member._id), status: "present" }],
+        ctx,
+      });
+      markedDate = markedDate ?? attendance.date ?? null;
+      const mark = attendance.results?.find((row) => row.memberId === String(member._id));
+      results.push({
+        slotId,
+        className: slotById.get(slotId).name,
+        ...(attendance.status === "ok"
+          ? mark ?? { status: "rejected", message: "Attendance was not recorded." }
+          : { status: "rejected", message: attendance.message ?? "Attendance could not be recorded." }),
+      });
+    }
+
+    const marked = results.filter((row) => row.status === "ok").length;
+    res.json({
+      status: marked === results.length ? "ok" : marked > 0 ? "partial" : "rejected",
+      date: markedDate,
+      marked,
+      results,
     });
   }),
 );
