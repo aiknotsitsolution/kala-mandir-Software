@@ -95,13 +95,11 @@ export function currentMembership(memberships) {
 }
 
 /**
- * Start date for a renewal: today, or the day after the current membership
- * ends (so a member can never pay for overlapping days by accident).
+ * Start date for a renewal or assignment. Renewals begin on today regardless
+ * of the previous membership's end date; staff can still override it manually.
  */
-export function renewalStartDate(now, current, timeZone = DEFAULT_GYM_TIMEZONE) {
-  const todayYmd = ymdInTz(now, timeZone);
-  if (!current?.endDate || current.endDate < todayYmd) return todayYmd;
-  return addDays(parseDateOnly(current.endDate), 1).toISOString().slice(0, 10);
+export function renewalStartDate(now, _current, timeZone = DEFAULT_GYM_TIMEZONE) {
+  return ymdInTz(now, timeZone);
 }
 
 /** Balance still owed for a membership given its payments. */

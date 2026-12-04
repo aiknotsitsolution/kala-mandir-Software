@@ -1,7 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { computeMembershipQuota, quotaForRenewal } from "../src/lib/quota.js";
-import { classQuotaGraceExpired } from "../src/lib/membership.js";
+import { classQuotaGraceExpired, renewalStartDate } from "../src/lib/membership.js";
+
+test("renewal start date defaults to today even when the old membership ends later", () => {
+  assert.equal(
+    renewalStartDate(
+      new Date("2026-12-04T06:30:00Z"),
+      { endDate: "2026-12-31" },
+      "UTC",
+    ),
+    "2026-12-04",
+  );
+});
 
 test("adds the previous membership's unused classes to a renewed quota", () => {
   const renewed = quotaForRenewal(
