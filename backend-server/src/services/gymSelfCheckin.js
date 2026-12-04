@@ -16,7 +16,7 @@ import SlotEnrollment from "../models/SlotEnrollment.js";
 import StaffProfile from "../models/StaffProfile.js";
 import { badRequest } from "../lib/errors.js";
 import { minutesInTz, parseDateOnly, ymdInTz } from "../lib/dates.js";
-import { isWithinSlotTime, toMinutes } from "../lib/schedule.js";
+import { isWithinSlotTime } from "../lib/schedule.js";
 import { parseQrPayload } from "../lib/qr.js";
 import { toAttendance } from "../lib/serialize.js";
 import { writeAudit } from "../lib/audit.js";
@@ -204,6 +204,23 @@ export async function getCurrentEnrolledSlots({ gymId, memberId, tz, now = new D
   };
 }
 
+async function getAllEnrolledSlots({ gymId, memberId, tz, now = new Date() }) {
+  const dayKey = ymdInTz(now, tz);
+  const enrollments = await SlotEnrollment.find({ gymId, memberId, status: "enrolled" })
+    .select("slotId")
+    .lean();
+  const slots = enrollments.length
+    ? await ClassSlot.find({
+        _id: { $in: enrollments.map((enrollment) => enrollment.slotId) },
+        gymId,
+        isActive: true,
+      })
+        .sort({ startTime: 1 })
+        .lean()
+    : [];
+  return { dayKey, scheduledSlots: slots, slots };
+}
+
 function preferredSlotFirst(member, slots) {
   const orderedSlots = [...slots];
   if (member.preferredSlot) {
@@ -213,22 +230,8 @@ function preferredSlotFirst(member, slots) {
   return orderedSlots;
 }
 
-export function selectOutOfWindowSlot(member, slots, nowMinutes) {
-  const preferred = member.preferredSlot
-    ? slots.find((slot) => `${slot.startTime}-${slot.endTime}` === member.preferredSlot)
-    : null;
-  if (preferred) return preferred;
-
-  const ordered = [...slots].sort((a, b) => toMinutes(a.startTime) - toMinutes(b.startTime));
-  return ordered.find((slot) => toMinutes(slot.startTime) >= nowMinutes)
-    ?? ordered[ordered.length - 1]
-    ?? null;
-}
-
-export function slotsForSelfCheckIn(member, currentSlots, nowMinutes) {
-  if (currentSlots.slots.length > 0) return currentSlots;
-  const fallbackSlot = selectOutOfWindowSlot(member, currentSlots.scheduledSlots, nowMinutes);
-  return fallbackSlot ? { ...currentSlots, slots: [fallbackSlot] } : currentSlots;
+export function slotsForSelfCheckIn(enrolledSlots) {
+  return { ...enrolledSlots, slots: [...enrolledSlots.scheduledSlots] };
 }
 
 function slotLabel(slot) {
@@ -238,17 +241,9 @@ function slotLabel(slot) {
 /**
  * Best-effort automatic register marks for a studio QR check-in.
  *
- * RUNNING-WINDOW RULE: the scan marks ONLY the student's enrolled batches
- * that are active at the exact scan time. A student
- * with a 10–11 and a 2–3 batch scanning at 10:15 gets exactly ONE mark
- * (10–11, quota −1); the 2 PM batch stays unmarked until they walk into it,
- * so the admin filtering the afternoon slot at 10:30 does NOT see a phantom
- * "Present". Each later visit marks the batch running then ("came twice →
- * 2 marks, counter −2").
- *
- * When the scan lands in NO batch window but some of today's batches were
- * already consumed by earlier visits (repeat walk-in), the visit itself
- * counts as an extra session (see markExtraVisitAttendance).
+ * A studio QR check-in marks every active class the student is enrolled in
+ * for the studio-local day. Class schedules do not restrict when the QR can
+ * be scanned; repeat visits after all classes are marked count as extra visits.
  *
  * Same marking engine as the roster save, so quota deduction, duplicate
  * guards and audit trails behave identically. Rejections (duplicates, no
@@ -263,12 +258,12 @@ export async function autoMarkSlotAttendance({
   actorId,
   ctx,
   now = new Date(),
-  currentSlots = null,
+  enrolledSlots = null,
 }) {
   try {
     const tz = ctx.tz ?? "Asia/Kolkata";
     const memberId = member._id ?? member.id ?? member;
-    const activeSlots = currentSlots ?? (await getCurrentEnrolledSlots({
+    const activeSlots = enrolledSlots ?? (await getAllEnrolledSlots({
       gymId,
       memberId,
       tz,
@@ -292,6 +287,7 @@ export async function autoMarkSlotAttendance({
         attendanceStatus: "present",
         notes: "Auto-marked from the studio QR check-in",
         ctx,
+        allowOffSchedule: true,
       });
       if (result.status !== "ok") continue; // duplicate / no membership → keep the visit, skip the mark
       marked.push(result);
@@ -334,35 +330,12 @@ export async function autoMarkSlotAttendance({
 }
 
 /**
- * Self check-in guard rails (member-initiated only): the studio must be open,
- * and — when the gym requires it — the phone must be near the front desk.
+ * Self check-in guard rail: when the gym requires it, the phone must be near
+ * the front desk. Class and opening-hour schedules do not restrict QR scans.
  * Front-desk check-outs stay free: nobody gets stuck inside.
  */
-export function assertSelfCheckinAllowed({ gym, tz, coords = {}, now = new Date() }) {
-  // 1) Opening hours — check-ins only while a daily slot is running.
-  if (gym.enforceSlotHours !== false && (gym.timeSlots ?? []).length > 0) {
-    const nowMinutes = minutesInTz(now, tz);
-    const inSlot = gym.timeSlots.some((slot) => {
-      const start = toMinutes(slot.start);
-      const end = toMinutes(slot.end);
-      if (!Number.isFinite(start) || !Number.isFinite(end)) return false;
-      // A slot may wrap midnight (e.g. 22:00–02:59).
-      return start <= end
-        ? nowMinutes >= start && nowMinutes <= end
-        : nowMinutes >= start || nowMinutes <= end;
-    });
-    if (!inSlot) {
-      const hours = gym.timeSlots
-        .map((slot) => `${fmt12h(slot.start)} – ${fmt12h(slot.end)}`)
-        .join(", ");
-      throw badRequest(
-        `The institute is closed right now. Check-in is allowed during class hours: ${hours}.`,
-        "gym_closed",
-      );
-    }
-  }
-
-  // 2) GPS range — on once the gym's location is saved in Manage Institute.
+export function assertSelfCheckinAllowed({ gym, coords = {} }) {
+  // GPS range — on once the gym's location is saved in Manage Institute.
   const gymLat = gym.locationLat;
   const gymLng = gym.locationLng;
   if (gym.enforceLocation && gymLat != null && gymLng != null) {
@@ -392,14 +365,13 @@ export function assertSelfCheckinAllowed({ gym, tz, coords = {}, now = new Date(
  */
 export async function runMemberSelfCheckIn({ member, actorId, ctx, notes = null }) {
   const now = new Date();
-  const currentSlots = await getCurrentEnrolledSlots({
+  const enrolledSlots = await getAllEnrolledSlots({
     gymId: member.gymId,
     memberId: member._id,
     tz: ctx.tz ?? "Asia/Kolkata",
     now,
   });
-  const nowMinutes = minutesInTz(now, ctx.tz ?? "Asia/Kolkata");
-  const slotsToMark = slotsForSelfCheckIn(member, currentSlots, nowMinutes);
+  const slotsToMark = slotsForSelfCheckIn(enrolledSlots);
 
   const activeSlotLabels = preferredSlotFirst(member, slotsToMark.slots).map(slotLabel);
   const result = await runCheckIn({
@@ -421,9 +393,8 @@ export async function runMemberSelfCheckIn({ member, actorId, ctx, notes = null 
     // Accepted because the gym allows expired check-ins — still warn the staff.
     await notifyExpiredScan({ gymId: member.gymId, member, at: now });
   }
-  // Best-effort: a studio QR check-in that lands inside one of the student's
-  // running slots ALSO marks them present in the class register (Mark/View
-  // attendance + shows in history). Never blocks or fails the check-in itself.
+  // Best-effort: mark all active enrolled classes without restricting the scan
+  // to a scheduled weekday or time. Never fail the studio check-in if this fails.
   try {
     const auto = await autoMarkSlotAttendance({
       gymId: member.gymId,
@@ -431,7 +402,7 @@ export async function runMemberSelfCheckIn({ member, actorId, ctx, notes = null 
       actorId,
       ctx,
       now,
-      currentSlots: slotsToMark,
+      enrolledSlots: slotsToMark,
     });
     if (auto) {
       result.autoMarked = true;

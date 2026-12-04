@@ -567,7 +567,7 @@ router.post(
       });
     }
 
-    // Member-initiated check-in → opening hours + GPS guard rails apply.
+    // Member QR check-in is not tied to class hours; the optional GPS guard remains.
     assertSelfCheckinAllowed({
       gym: ctx.gym,
       tz: ctx.tz,
