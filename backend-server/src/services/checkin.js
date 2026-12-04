@@ -16,6 +16,7 @@ import MembershipPlan from "../models/MembershipPlan.js";
 import AttendanceRecord from "../models/AttendanceRecord.js";
 import { withTransaction } from "../db.js";
 import { ymdInTz, parseDateOnly } from "../lib/dates.js";
+import { visitRecordFilter } from "../lib/attendanceRecords.js";
 import { checkEligibility } from "../lib/membership.js";
 import { toAttendance, ymd } from "../lib/serialize.js";
 import { writeAudit } from "../lib/audit.js";
@@ -134,8 +135,11 @@ export async function runCheckIn({ gymId, actorId, lookup, method = "qr", notes 
       return rejected(session, eligibility.reason, member, membership, {}, eligibility.status);
     }
 
-    // 8. Duplicate (60s) / cooldown — applies regardless of calendar day.
-    const last = await AttendanceRecord.findOne({ memberId: member._id })
+    // 8. Duplicate (60s) / cooldown applies to studio visits, not class marks.
+    const last = await AttendanceRecord.findOne(visitRecordFilter({
+      gymId,
+      memberId: member._id,
+    }))
       .sort({ checkIn: -1 })
       .session(session)
       .lean();

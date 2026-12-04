@@ -18,6 +18,7 @@ import { badRequest } from "../lib/errors.js";
 import { minutesInTz, parseDateOnly, ymdInTz } from "../lib/dates.js";
 import { isWithinSlotTime } from "../lib/schedule.js";
 import { parseQrPayload } from "../lib/qr.js";
+import { visitRecordFilter } from "../lib/attendanceRecords.js";
 import { toAttendance } from "../lib/serialize.js";
 import { writeAudit } from "../lib/audit.js";
 import { withTransaction } from "../db.js";
@@ -449,19 +450,18 @@ export async function runMemberSelfCheckIn({ member, actorId, ctx, notes = null,
  * Returns the closed AttendanceRecord, or null when nothing was open.
  */
 export async function closeOpenVisit({ member, actorId, now = new Date() }) {
-  const open = await AttendanceRecord.findOne({
+  const openVisitFilter = visitRecordFilter({
     gymId: member.gymId,
     memberId: member._id,
     status: "checked_in",
-  })
-    .sort({ checkIn: -1 })
-    .lean();
+  });
+  const open = await AttendanceRecord.findOne(openVisitFilter).sort({ checkIn: -1 }).lean();
   if (!open) return null;
 
   // Close every open row defensively — stale opens would otherwise make the
   // next scan check out again instead of checking in.
   await AttendanceRecord.updateMany(
-    { gymId: member.gymId, memberId: member._id, status: "checked_in" },
+    openVisitFilter,
     { $set: { checkOut: now, status: "checked_out" } },
   );
   const updated = { ...open, checkOut: now, status: "checked_out" };
