@@ -529,6 +529,7 @@ router.post(
 
 const gymScanSchema = z.object({
   token: z.string().min(8, "That does not look like the studio's QR code"),
+  slotId: z.string().regex(/^[a-f\d]{24}$/i, "Class slot ID is invalid").optional(),
   /** Optional GPS fix (browser Geolocation API) — required when the gym enforces range. */
   latitude: z.number().min(-90).max(90).optional(),
   longitude: z.number().min(-180).max(180).optional(),
@@ -582,6 +583,7 @@ router.post(
       member,
       actorId: req.user.id,
       ctx,
+      slotId: input.slotId ?? null,
       notes: "Scanned the front-desk QR from the student portal",
     });
     if (result.status !== "ok") throw badRequest(result.message, result.reason);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2Icon, Loader2Icon, QrCodeIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -18,15 +18,29 @@ export function ScanGymQrDialog({ open, initialToken = null, onOpenChange, onSca
     const [attempt, setAttempt] = useState(0);
     const [status, setStatus] = useState({ state: "starting" });
     const [scannedToken, setScannedToken] = useState(initialToken);
+    const [selectedClassId, setSelectedClassId] = useState("");
     const busyRef = useRef(false);
     const lastRef = useRef({ text: "", at: 0 });
     const gym = useAsync(() => (open ? data.getGymFresh() : Promise.resolve(null)), [data, open]);
+    const myClasses = useAsync(() => data.listMyClasses(), [data], { enabled: open });
+    const enrolledClasses = useMemo(
+        () => (Array.isArray(myClasses.data) ? myClasses.data : []).filter((item) =>
+            item?.enrollment?.status === "enrolled"
+            && item?.class?.kind === "recurring"
+            && item?.class?.id),
+        [myClasses.data],
+    );
 
     useEffect(() => {
         setScannedToken(open ? initialToken : null);
+        setSelectedClassId("");
         lastRef.current = { text: "", at: 0 };
         if (!open) setStatus({ state: "starting" });
     }, [open, initialToken]);
+
+    useEffect(() => {
+        setSelectedClassId(enrolledClasses.length === 1 ? enrolledClasses[0].class.id : "");
+    }, [scannedToken, enrolledClasses]);
 
     const handleDecoded = (text) => {
         const now = Date.now();
@@ -44,7 +58,11 @@ export function ScanGymQrDialog({ open, initialToken = null, onOpenChange, onSca
     };
 
     const handleMarkAttendance = async () => {
-        if (!scannedToken || busyRef.current)
+        if (!scannedToken
+            || busyRef.current
+            || myClasses.loading
+            || myClasses.error
+            || (enrolledClasses.length > 0 && !selectedClassId))
             return;
         busyRef.current = true;
         setStatus({ state: "marking" });
@@ -54,7 +72,9 @@ export function ScanGymQrDialog({ open, initialToken = null, onOpenChange, onSca
                 setStatus({ state: "locating" });
                 coords = await getCurrentCoords();
             }
-            const result = await data.gymScan(scannedToken, coords);
+            const result = selectedClassId
+                ? await data.gymScan(scannedToken, coords, selectedClassId)
+                : await data.gymScan(scannedToken, coords);
             toast.success(result.message ?? (result.action === "check_out" ? "Checked out." : "Attendance marked."));
             onScanDone?.(result);
             onOpenChange(false);
@@ -90,8 +110,45 @@ export function ScanGymQrDialog({ open, initialToken = null, onOpenChange, onSca
               <p className="text-sm font-semibold">Studio QR scanned</p>
               <p className="text-xs text-muted-foreground">Your attendance will be recorded only after you confirm below.</p>
             </div>
+            {myClasses.loading ? (
+              <p role="status" className="text-sm text-muted-foreground">Loading your enrolled classes…</p>
+            ) : myClasses.error ? (
+              <div role="alert" className="space-y-2 text-sm text-destructive">
+                <p>{myClasses.error}</p>
+                <Button type="button" variant="outline" onClick={myClasses.reload}>Try again</Button>
+              </div>
+            ) : enrolledClasses.length > 1 ? (
+              <fieldset className="space-y-2 text-left">
+                <legend className="mb-1 text-sm font-medium">Which class are you attending?</legend>
+                {enrolledClasses.map(({ class: itemClass }) => (
+                  <label key={itemClass.id} className="flex cursor-pointer items-center gap-3 rounded-md border p-3">
+                    <input
+                      type="radio"
+                      name="studio-qr-class"
+                      value={itemClass.id}
+                      checked={selectedClassId === itemClass.id}
+                      onChange={() => setSelectedClassId(itemClass.id)}
+                      aria-label={itemClass.name}
+                      disabled={marking}
+                      className="accent-primary"
+                    />
+                    <span className="text-sm">{itemClass.name}</span>
+                  </label>
+                ))}
+              </fieldset>
+            ) : enrolledClasses.length === 1 ? (
+              <p className="text-sm text-muted-foreground">
+                Class selected: <span className="font-medium text-foreground">{enrolledClasses[0].class.name}</span>
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">No active class enrollment found. You can still check in to the studio.</p>
+            )}
             <div className="flex flex-col gap-2">
-              <Button type="button" onClick={handleMarkAttendance} disabled={marking}>
+              <Button
+                type="button"
+                onClick={handleMarkAttendance}
+                disabled={marking || myClasses.loading || Boolean(myClasses.error) || (enrolledClasses.length > 0 && !selectedClassId)}
+              >
                 {marking ? <Loader2Icon className="size-4 animate-spin"/> : <CheckCircle2Icon className="size-4"/>}
                 {status.state === "locating" ? "Getting your location…" : marking ? "Marking attendance…" : "Mark attendance"}
               </Button>
@@ -100,6 +157,7 @@ export function ScanGymQrDialog({ open, initialToken = null, onOpenChange, onSca
                 variant="outline"
                 onClick={() => {
                     setScannedToken(null);
+                    setSelectedClassId("");
                     lastRef.current = { text: "", at: 0 };
                     setAttempt((value) => value + 1);
                     setStatus({ state: "starting" });

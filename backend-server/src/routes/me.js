@@ -155,6 +155,7 @@ router.get(
 
 const gymCheckinSchema = z.object({
   token: z.string().min(1, "The studio QR token is required"),
+  slotId: z.string().regex(/^[a-f\d]{24}$/i, "Class slot ID is invalid").optional(),
   /** Optional GPS fix (browser Geolocation API) — required when the gym enforces range. */
   latitude: z.number().min(-90).max(90).optional(),
   longitude: z.number().min(-180).max(180).optional(),
@@ -190,6 +191,7 @@ router.post(
       member,
       actorId: req.user.id,
       ctx,
+      slotId: input.slotId ?? null,
       notes: "Self check-in from the studio QR link",
     });
 

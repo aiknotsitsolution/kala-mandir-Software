@@ -230,8 +230,14 @@ function preferredSlotFirst(member, slots) {
   return orderedSlots;
 }
 
-export function slotsForSelfCheckIn(enrolledSlots) {
-  return { ...enrolledSlots, slots: [...enrolledSlots.scheduledSlots] };
+export function slotsForSelfCheckIn(enrolledSlots, selectedSlotId = null) {
+  const slots = [...enrolledSlots.scheduledSlots];
+  return {
+    ...enrolledSlots,
+    slots: selectedSlotId
+      ? slots.filter((slot) => String(slot._id) === String(selectedSlotId))
+      : slots,
+  };
 }
 
 function slotLabel(slot) {
@@ -241,9 +247,8 @@ function slotLabel(slot) {
 /**
  * Best-effort automatic register marks for a studio QR check-in.
  *
- * A studio QR check-in marks every active class the student is enrolled in
- * for the studio-local day. Class schedules do not restrict when the QR can
- * be scanned; repeat visits after all classes are marked count as extra visits.
+ * A studio QR check-in marks the selected active class for the studio-local
+ * day. Class schedules do not restrict when the QR can be scanned.
  *
  * Same marking engine as the roster save, so quota deduction, duplicate
  * guards and audit trails behave identically. Rejections (duplicates, no
@@ -363,7 +368,7 @@ export function assertSelfCheckinAllowed({ gym, coords = {} }) {
  * member. Returns the raw CheckInResult: `{ status: "ok", attendance, member }`
  * or `{ status: "rejected", reason, message, member? }`.
  */
-export async function runMemberSelfCheckIn({ member, actorId, ctx, notes = null }) {
+export async function runMemberSelfCheckIn({ member, actorId, ctx, notes = null, slotId = null }) {
   const now = new Date();
   const enrolledSlots = await getAllEnrolledSlots({
     gymId: member.gymId,
@@ -371,8 +376,22 @@ export async function runMemberSelfCheckIn({ member, actorId, ctx, notes = null 
     tz: ctx.tz ?? "Asia/Kolkata",
     now,
   });
-  const slotsToMark = slotsForSelfCheckIn(enrolledSlots);
-
+  const allEnrolledSlots = slotsForSelfCheckIn(enrolledSlots);
+  const slotsToMark = slotsForSelfCheckIn(enrolledSlots, slotId);
+  if (slotId && slotsToMark.slots.length === 0) {
+    return {
+      status: "rejected",
+      reason: "class_not_enrolled",
+      message: "Choose an active class you are enrolled in.",
+    };
+  }
+  if (!slotId && allEnrolledSlots.slots.length > 1) {
+    return {
+      status: "rejected",
+      reason: "class_required",
+      message: "Choose which class you attended before checking in.",
+    };
+  }
   const activeSlotLabels = preferredSlotFirst(member, slotsToMark.slots).map(slotLabel);
   const result = await runCheckIn({
     gymId: member.gymId,
@@ -393,7 +412,7 @@ export async function runMemberSelfCheckIn({ member, actorId, ctx, notes = null 
     // Accepted because the gym allows expired check-ins — still warn the staff.
     await notifyExpiredScan({ gymId: member.gymId, member, at: now });
   }
-  // Best-effort: mark all active enrolled classes without restricting the scan
+  // Best-effort: mark the selected enrolled class without restricting the scan
   // to a scheduled weekday or time. Never fail the studio check-in if this fails.
   try {
     const auto = await autoMarkSlotAttendance({
@@ -406,7 +425,7 @@ export async function runMemberSelfCheckIn({ member, actorId, ctx, notes = null 
     });
     if (auto) {
       result.autoMarked = true;
-      // N assigned classes today → N register marks, quota −N.
+      // The selected class gets one register mark and one quota deduction.
       result.autoMarkedCount = auto.count;
       result.autoMarkedSlot = auto.attendance?.meta?.slotName ?? auto.slotLabels?.[0] ?? null;
       // Full detail for the staff notification (slot + instructor names).

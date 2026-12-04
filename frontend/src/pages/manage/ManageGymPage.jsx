@@ -341,16 +341,15 @@ export function ManageGymPage() {
           </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            Guard rails for the portal studio QR scan — so a student can't check in from bed at 2 AM or from another city.
-            Front-desk check-ins and check-outs are never blocked.
+            Student QR check-ins are allowed at any time. You can optionally require the phone to be near the studio.
           </p>
 
           {guard === null ? (<Skeleton className="h-24 rounded-lg"/>) : (<div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/60 px-3 py-2.5">
               <div className="min-w-0">
-                <p className="text-sm font-medium">Enforce studio hours</p>
+                <p className="text-sm font-medium">Keep class slots within studio hours</p>
                 <p className="text-xs text-muted-foreground">
-                  Member check-ins only during the daily slots above. Check-outs always work.
+                  New class slots must fit within the daily slots above. Student QR check-ins are not time-restricted.
                 </p>
               </div>
               <Switch checked={guard.enforceSlotHours} onCheckedChange={(checked) => setGuard((prev) => ({ ...prev, enforceSlotHours: checked }))}/>

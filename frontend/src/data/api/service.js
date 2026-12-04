@@ -507,7 +507,7 @@ export class ApiDataService {
         invalidateGymCache();
         return updated;
     }
-    /** Guard rails for member self check-ins: slot hours + GPS range. */
+    /** Guard rails for member self check-ins: optional GPS range. */
     async updateCheckinSettings(input) {
         const updated = await apiPatch("/gym", input);
         invalidateGymCache();
@@ -520,9 +520,10 @@ export class ApiDataService {
         return updated;
     }
     /** Student confirms a scanned shared studio QR → toggles check-in/out. */
-    async gymScan(token, coords) {
+    async gymScan(token, coords, slotId) {
         return apiPost("/attendance/gym-scan", {
             token,
+            ...(slotId ? { slotId } : {}),
             ...(coords
                 ? { latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy }
                 : {}),
