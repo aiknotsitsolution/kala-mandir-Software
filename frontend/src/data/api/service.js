@@ -625,6 +625,9 @@ export class ApiDataService {
     async getClassRoster(slotId, date) {
         return apiGet("/attendance/class-roster", { slotId, date });
     }
+    async lookupStudentClassesByQr(token) {
+        return apiPost("/attendance/class-qr-lookup", { token });
+    }
     async markClassAttendance(input) {
         return apiPost("/attendance/class-mark", input);
     }

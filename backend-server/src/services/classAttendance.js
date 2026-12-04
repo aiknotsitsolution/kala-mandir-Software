@@ -25,14 +25,13 @@ import MemberMembership from "../models/MemberMembership.js";
 import MembershipPlan from "../models/MembershipPlan.js";
 import ClassSlot from "../models/ClassSlot.js";
 import GymClass from "../models/GymClass.js";
-import SlotEnrollment from "../models/SlotEnrollment.js";
 import AttendanceRecord from "../models/AttendanceRecord.js";
 import AppNotification from "../models/AppNotification.js";
 import StaffProfile from "../models/StaffProfile.js";
 import { writeAudit } from "../lib/audit.js";
 import { currentMembership, checkEligibility, classQuotaGraceExpired } from "../lib/membership.js";
 import { toAttendance, ymd } from "../lib/serialize.js";
-import { minutesInTz, parseDateOnly, ymdInTz, instantInTz } from "../lib/dates.js";
+import { parseDateOnly, ymdInTz, instantInTz } from "../lib/dates.js";
 import { quotaForMembership, syncQuotaNotifications } from "./quota.js";
 
 /** Reasons a mark can be rejected. Messages are written for the front desk. */
@@ -470,9 +469,9 @@ export async function markDemoAttendance({
  * @param {string} params.gymId
  * @param {string} params.actorId
  * @param {string} params.actorRole
- * @param {string} params.slotId
+ * @param {string} params.slotId selected class slot; only this slot is marked
  * @param {string} [params.date] "YYYY-MM-DD" (defaults to today in tz)
- * @param {Array<{memberId: string, status: "present"|"late"|"absent"|"leave"|"holiday"}>} params.marks
+ * @param {Array<{memberId: string, status: "present"|"late"|"absent"|"leave"|"holiday"|null}>} params.marks
  * @param {object} params.ctx { tz, settings, now, expiringSoonDays }
  * @returns {Promise<object>} { date, marked: number, results: [...] }
  */
@@ -521,15 +520,13 @@ export async function markRosterAttendance({
   const results = [];
   let marked = 0;
 
-  // Weekday (0=Sun…6=Sat) of the session date — drives the multi-slot
-  // propagation below ("student has 3 batches → Present marks all 3").
-  const weekday = new Date(`${dayKey}T00:00:00Z`).getUTCDay();
-
   for (const mark of marks)
   {
-    const status = ["present", "late", "absent", "leave", "holiday"].includes(mark.status)
-      ? mark.status
-      : "present";
+    const status = mark.status === null
+      ? null
+      : ["present", "late", "absent", "leave", "holiday"].includes(mark.status)
+        ? mark.status
+        : "present";
     const outcome = await withTransaction(async (session) =>
     {
       const member = await Member.findOne({ _id: mark.memberId, gymId }).session(session);
@@ -543,6 +540,56 @@ export async function markRosterAttendance({
         .session(session)
         .lean();
       const membership = currentMembership(memberships) ?? null;
+
+      if (status === null)
+      {
+        const dedupeKey = `slot:${slot._id}:${dayKey}`;
+        const existing = await AttendanceRecord.findOne({ gymId, memberId: member._id, dedupeKey })
+          .session(session)
+          .lean();
+        if (!existing)
+        {
+          return {
+            memberId: String(member._id),
+            fullName: member.fullName,
+            status: "ok",
+            attendanceStatus: null,
+            removed: false,
+          };
+        }
+
+        await AttendanceRecord.deleteOne({ _id: existing._id }).session(session);
+        let quota = null;
+        if (membership)
+        {
+          quota = await quotaForMembership(membership, session, { now, timeZone: tz });
+          await syncQuotaNotifications({ gymId, member, membership, quota, session, now, timeZone: tz });
+        }
+        await writeAudit(
+          {
+            gymId,
+            actorId,
+            entity: "attendance_records",
+            entityId: String(existing._id),
+            action: "remove_class_attendance",
+            oldValues: {
+              attendanceStatus: existing.attendanceStatus,
+              classSlotId: existing.classSlotId,
+              sessionDate: existing.sessionDate,
+              quotaCounted: existing.quotaCounted,
+            },
+          },
+          session,
+        );
+        return {
+          memberId: String(member._id),
+          fullName: member.fullName,
+          status: "ok",
+          attendanceStatus: null,
+          removed: true,
+          quota,
+        };
+      }
 
       if (!membership && status !== "absent" && status !== "holiday")
       {
@@ -642,48 +689,11 @@ export async function markRosterAttendance({
 
       const primary = await upsertForSlot(slot);
 
-      // Multi-slot counting — the student belongs to N batches: replicate
-      // the day's status across every OTHER active slot they are enrolled
-      // in that runs on this weekday — but ONLY for batches that have
-      // already STARTED (running or past) by now. A batch starting later
-      // today (e.g. the 2 PM batch) is NOT pre-marked when the morning
-      // trainer saves at 10:30 — the register must stay honest about
-      // classes that haven't happened. The quota counter updates once per
-      // batch that actually marked.
-      let extraMarked = 0;
-      const enrollments = await SlotEnrollment.find({ gymId, memberId: member._id, status: "enrolled" }).session(session).lean();
-      if (enrollments.length > 0)
-      {
-        const nowMinutes = minutesInTz(now, tz);
-        const hasStarted = (s) =>
-        {
-          const parts = String(s?.startTime ?? "").split(":").map(Number);
-          if (parts.length < 2 || !Number.isFinite(parts[0]) || !Number.isFinite(parts[1])) return false;
-          return nowMinutes >= parts[0] * 60 + parts[1]; // (running or ended)
-        };
-        const rawOthers = await ClassSlot.find({
-          _id: { $in: enrollments.map((e) => e.slotId), $ne: slot._id },
-          gymId,
-          isActive: true,
-          weekdays: weekday,
-        })
-          .sort({ startTime: 1 })
-          .session(session)
-          .lean();
-        const otherSlots = rawOthers.filter(hasStarted);
-        for (const other of otherSlots)
-        {
-          await upsertForSlot(other);
-          extraMarked += 1;
-        }
-      }
-
       return {
         memberId: String(member._id),
         fullName: member.fullName,
         status: "ok",
         attendanceStatus: status,
-        extraSlotMarked: extraMarked,
         quota: primary.quota,
       };
     });

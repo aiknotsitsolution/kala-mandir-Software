@@ -18,6 +18,12 @@ vi.mock("@/lib/csv", () => ({
     toCsv: mockToCsv,
 }));
 
+vi.mock("@/pages/attendance/CameraScanner", () => ({
+    CameraScanner: ({ active, onDecoded }) => active
+        ? <button type="button" onClick={() => onDecoded("PGS1:0123456789abcdef0123456789abcdef")}>Simulate student QR</button>
+        : null,
+}));
+
 vi.mock("@/auth/AuthProvider", () => ({
     useAuth: () => ({ session: { profile: { id: "owner", role: "owner" } } }),
     useData: () => mockData,
@@ -42,12 +48,14 @@ describe("AttendancePage tabs and data loading", () => {
             getClassDaySummary: vi.fn(async () => ({})),
             listClassSlots: vi.fn(async () => [{
                 id: "slot1",
+                name: "Ballet",
                 isActive: true,
                 startTime: "09:00",
                 endTime: "10:00",
                 weekdays: [new Date().getDay()],
             }, {
                 id: "slot2",
+                name: "Jazz",
                 isActive: true,
                 startTime: "18:00",
                 endTime: "19:00",
@@ -70,6 +78,7 @@ describe("AttendancePage tabs and data loading", () => {
                     { memberId: "m2", fullName: "Riya Shah", enrolled: false, trainerName: "Neha Shah", attendanceStatus: "absent" },
                 ],
             })),
+            markRosterAttendance: vi.fn(async () => ({ status: "ok", marked: 1 })),
         });
     });
 
@@ -86,6 +95,10 @@ describe("AttendancePage tabs and data loading", () => {
         expect(screen.queryByText("Total Students")).not.toBeInTheDocument();
         expect(screen.queryByText("Inactive Student")).not.toBeInTheDocument();
         expect(mockData.listAttendance).toHaveBeenCalledTimes(1);
+        expect(mockData.listAttendance).toHaveBeenCalledWith(expect.objectContaining({
+            from: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+            to: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        }));
         expect(mockData.listAllMembers).toHaveBeenCalledTimes(1);
         expect(mockData.getClassRoster).not.toHaveBeenCalled();
     });
@@ -110,7 +123,113 @@ describe("AttendancePage tabs and data loading", () => {
         expect(await screen.findByText("Asha Kapoor")).toBeInTheDocument();
         expect(screen.getByText("Riya Shah")).toBeInTheDocument();
         await waitFor(() => {
-            expect(screen.getAllByRole("button", { name: "Edit attendance for Riya Shah" })).toHaveLength(2);
+            expect(screen.getByRole("button", { name: "Remove attendance for Riya Shah" })).toBeInTheDocument();
+        });
+        expect(screen.getAllByRole("button", { name: "Edit attendance for Riya Shah" })).toHaveLength(1);
+    });
+
+    it("marks the selected class slot for a student enrolled in two classes", async () => {
+        const user = userEvent.setup();
+        mockData.getClassRoster = vi.fn(async (slotId) => ({
+            students: [{
+                memberId: "m1",
+                fullName: "Asha Kapoor",
+                enrolled: true,
+                enrolledSlotIds: ["slot1", "slot2"],
+                attendanceStatus: null,
+            }],
+            slot: { id: slotId },
+        }));
+        renderPage("/attendance?tab=mark");
+
+        expect(await screen.findByText("Asha Kapoor")).toBeInTheDocument();
+        await user.selectOptions(screen.getByRole("combobox", { name: "Class for Asha Kapoor" }), "slot1");
+        await user.click(screen.getByRole("button", { name: "Present" }));
+        await user.click(screen.getByRole("button", { name: "Save (1)" }));
+
+        await waitFor(() => {
+            expect(mockData.markRosterAttendance).toHaveBeenCalledWith(expect.objectContaining({
+                slotId: "slot1",
+                marks: [expect.objectContaining({ memberId: "m1", status: "present" })],
+            }));
+        });
+    });
+
+    it("scans a student QR, lets staff choose an enrolled class, and marks that class", async () => {
+        const user = userEvent.setup();
+        mockData.lookupStudentClassesByQr = vi.fn(async () => ({
+            member: { id: "m1", fullName: "Asha Kapoor", photoUrl: null },
+            classes: [
+                { id: "slot1", name: "Ballet" },
+                { id: "slot2", name: "Jazz" },
+            ],
+        }));
+        mockData.markRosterAttendance = vi.fn(async () => ({
+            status: "ok",
+            results: [{ memberId: "m1", status: "ok", attendanceStatus: "present" }],
+        }));
+        renderPage("/attendance?tab=mark");
+
+        await user.click(await screen.findByRole("button", { name: "Mark by student QR" }));
+        await user.click(screen.getByRole("button", { name: "Simulate student QR" }));
+        expect(await screen.findByText("Student QR recognized")).toBeInTheDocument();
+        expect(mockData.lookupStudentClassesByQr).toHaveBeenCalledWith("0123456789abcdef0123456789abcdef");
+        await user.click(screen.getByRole("combobox", { name: "Class for scanned student" }));
+        await user.click(await screen.findByRole("option", { name: "Jazz" }));
+        await user.click(screen.getByRole("button", { name: "Mark present" }));
+
+        await waitFor(() => {
+            expect(mockData.markRosterAttendance).toHaveBeenCalledWith(expect.objectContaining({
+                slotId: "slot2",
+                marks: [{ memberId: "m1", status: "present" }],
+            }));
+        });
+    });
+
+    it("toggles an unsaved present selection off when clicked again", async () => {
+        const user = userEvent.setup();
+        mockData.getClassRoster = vi.fn(async () => ({
+            students: [{
+                memberId: "m1",
+                fullName: "Asha Kapoor",
+                enrolled: true,
+                enrolledSlotIds: ["slot1"],
+                attendanceStatus: null,
+            }],
+        }));
+        renderPage("/attendance?tab=mark");
+
+        expect(await screen.findByText("Asha Kapoor")).toBeInTheDocument();
+        const present = screen.getByRole("button", { name: "Present" });
+        await user.click(present);
+        expect(screen.getByRole("button", { name: "Save (1)" })).toBeEnabled();
+        await user.click(screen.getByRole("button", { name: "Present" }));
+        expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+        expect(mockData.markRosterAttendance).not.toHaveBeenCalled();
+    });
+
+    it("removes a saved class attendance when its status tick is clicked", async () => {
+        const user = userEvent.setup();
+        mockData.getClassRoster = vi.fn(async () => ({
+            date: new Date().toISOString().slice(0, 10),
+            students: [{
+                memberId: "m1",
+                fullName: "Asha Kapoor",
+                enrolled: true,
+                enrolledSlotIds: ["slot2"],
+                attendanceStatus: "present",
+            }],
+        }));
+        renderPage("/attendance?tab=mark");
+
+        expect(await screen.findByText("Asha Kapoor")).toBeInTheDocument();
+        await user.click(screen.getByRole("button", { name: "Remove attendance for Asha Kapoor" }));
+
+        await waitFor(() => {
+            expect(mockData.markRosterAttendance).toHaveBeenCalledWith(expect.objectContaining({
+                slotId: "slot2",
+                marks: [expect.objectContaining({ memberId: "m1", status: null })],
+            }));
         });
     });
 

@@ -19,6 +19,7 @@ import {
     ListIcon,
     PencilIcon,
     PieChartIcon,
+    QrCodeIcon,
     SaveIcon,
     SearchIcon,
     UsersIcon,
@@ -29,7 +30,10 @@ import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer,
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SmartImage } from "@/components/shared/SmartImage";
@@ -42,6 +46,8 @@ import { PAYMENT_METHOD_LABELS, formatDateTime, titleCase } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { SLOT_GROUPS, groupSlotsByTime, slotGroupOf } from "@/lib/slots";
 import { cn } from "@/lib/utils";
+import { parseQrPayload } from "@/lib/qr";
+import { CameraScanner } from "./CameraScanner";
 import { AttendanceCorrectionDialog } from "./AttendanceCorrectionDialog";
 import { AttendanceHistoryContent } from "./AttendanceHistoryPage";
 
@@ -349,6 +355,8 @@ function pickLiveSlot(activeSlots, now = new Date()) {
     return activeSlots[0];
 }
 
+const attendanceStatusKey = (date, memberId, slotId) => `${date}:${memberId}:${slotId}`;
+
 export function AttendancePage() {
     const data = useData();
     const { session } = useAuth();
@@ -408,6 +416,18 @@ export function AttendancePage() {
     }, [slotGroup, slotPick, groupedSlots, activeSlots]);
     const [statuses, setStatuses] = useState({}); // memberId -> attendance status (local, unsaved)
     const [savedStatuses, setSavedStatuses] = useState({}); // last persisted statuses
+    const [selectedSlotByMember, setSelectedSlotByMember] = useState({});
+    const [loadingSlotByMember, setLoadingSlotByMember] = useState({});
+    const [qrDialogOpen, setQrDialogOpen] = useState(false);
+    const [qrAttempt, setQrAttempt] = useState(0);
+    const [qrCameraStatus, setQrCameraStatus] = useState({ state: "idle" });
+    const [qrLookupLoading, setQrLookupLoading] = useState(false);
+    const [qrSaving, setQrSaving] = useState(false);
+    const [qrStudent, setQrStudent] = useState(null);
+    const [qrClasses, setQrClasses] = useState([]);
+    const [qrSlotId, setQrSlotId] = useState("");
+    const qrBusyRef = useRef(false);
+    const lastQrRef = useRef({ text: "", at: 0 });
     const [savingId, setSavingId] = useState(null); // single-row save (edit mode)
     const [savingAll, setSavingAll] = useState(false); // bulk Save button
     const [editingId, setEditingId] = useState(null); // saved row being edited
@@ -452,7 +472,13 @@ export function AttendancePage() {
             if (!single) return single;
             return {
                 ...single,
-                students: (single.students ?? []).map((s) => ({ ...s, slotId: loadedQuery.slotIds[0] })),
+                slotIds: loadedQuery.slotIds,
+                date: single.date ?? loadedQuery.date,
+                students: (single.students ?? []).map((s) => ({
+                    ...s,
+                    slotId: loadedQuery.slotIds[0],
+                    attendanceBySlot: { [loadedQuery.slotIds[0]]: s.attendanceStatus ?? null },
+                })),
             };
         }
         const results = await Promise.all(loadedQuery.slotIds.map((id) => data.getClassRoster(id, loadedQuery.date)));
@@ -464,21 +490,50 @@ export function AttendancePage() {
             const slotId = loadedQuery.slotIds[index];
             for (const s of result.students ?? []) {
                 const prev = byId.get(s.memberId);
-                if (!prev || (s.enrolled && !prev.enrolled)) {
-                    byId.set(s.memberId, { ...s, slotId });
-                }
+                const attendanceBySlot = {
+                    ...(prev?.attendanceBySlot ?? {}),
+                    [slotId]: s.attendanceStatus ?? null,
+                };
+                const preferred = !prev || (s.enrolled && !prev.enrolled)
+                    ? { ...s, slotId }
+                    : prev;
+                byId.set(s.memberId, { ...preferred, attendanceBySlot });
             }
         });
-        return { students: [...byId.values()], date: loadedQuery.date };
+        return { students: [...byId.values()], date: loadedQuery.date, slotIds: loadedQuery.slotIds };
     }, [data, loadedQuery], { enabled: activeTab === "mark" && !!loadedQuery && loadedQuery.slotIds.length > 0 });
 
     // Seed the status map from the roster whenever it loads.
     useEffect(() => {
         if (!roster.data?.students) return;
-        const next = {};
-        for (const s of roster.data.students) next[s.memberId] = s.attendanceStatus ?? null;
-        setStatuses(next);
-        setSavedStatuses(next);
+        const students = roster.data.students;
+        const defaults = {};
+        for (const student of students) {
+            const enrolledIds = Array.isArray(student.enrolledSlotIds) ? student.enrolledSlotIds : [];
+            const selectedInQuery = roster.data.slotIds?.find((id) => enrolledIds.includes(id));
+            const defaultSlotId = selectedInQuery ?? enrolledIds[0] ?? student.slotId ?? roster.data.slotIds?.[0];
+            if (!defaultSlotId) continue;
+            defaults[student.memberId] = defaultSlotId;
+        }
+        setSelectedSlotByMember((previous) => {
+            const next = {};
+            for (const student of students) {
+                const options = Array.isArray(student.enrolledSlotIds) ? student.enrolledSlotIds : [];
+                const previousSlot = previous[student.memberId];
+                next[student.memberId] = previousSlot && options.includes(previousSlot)
+                    ? previousSlot
+                    : defaults[student.memberId];
+            }
+            return next;
+        });
+        const loadedStatuses = {};
+        for (const student of students) {
+            for (const [slotId, status] of Object.entries(student.attendanceBySlot ?? {})) {
+                loadedStatuses[attendanceStatusKey(roster.data.date, student.memberId, slotId)] = status;
+            }
+        }
+        setStatuses((previous) => ({ ...previous, ...loadedStatuses }));
+        setSavedStatuses((previous) => ({ ...previous, ...loadedStatuses }));
         setEditingId(null);
     }, [roster.data]);
 
@@ -516,6 +571,72 @@ export function AttendancePage() {
     const rosterIds = useMemo(() => new Set(students.map((s) => s.memberId)), [students]);
     const walkIns = useMemo(() => (walkInSearch.data?.items ?? []).filter((m) => !rosterIds.has(m.id) && m.status === "active"), [walkInSearch.data, rosterIds]);
     const [walkInSavingId, setWalkInSavingId] = useState(null);
+    const handleStudentQrDecoded = async (text) => {
+        if (qrBusyRef.current) return;
+        const now = Date.now();
+        if (lastQrRef.current.text === text && now - lastQrRef.current.at < 2500) return;
+        lastQrRef.current = { text, at: now };
+        const token = parseQrPayload(text);
+        if (!token) {
+            toast.error("That is not a valid student QR code.");
+            setQrAttempt((attempt) => attempt + 1);
+            return;
+        }
+        qrBusyRef.current = true;
+        setQrLookupLoading(true);
+        try {
+            const result = await data.lookupStudentClassesByQr(token);
+            setQrStudent(result.member);
+            setQrClasses(result.classes ?? []);
+            setQrSlotId(result.classes?.length === 1 ? result.classes[0].id : "");
+        }
+        catch (error) {
+            toast.error(error instanceof Error ? error.message : "Unable to look up this student QR code.");
+            setQrAttempt((attempt) => attempt + 1);
+        }
+        finally {
+            qrBusyRef.current = false;
+            setQrLookupLoading(false);
+        }
+    };
+    const clearQrStudent = () => {
+        setQrStudent(null);
+        setQrClasses([]);
+        setQrSlotId("");
+        setQrCameraStatus({ state: "idle" });
+        setQrAttempt((attempt) => attempt + 1);
+    };
+    const handleQrDialogOpenChange = (open) => {
+        setQrDialogOpen(open);
+        if (!open) clearQrStudent();
+    };
+    const markQrStudent = async () => {
+        if (!qrStudent || !qrSlotId) return;
+        setQrSaving(true);
+        try {
+            const result = await data.markRosterAttendance({
+                slotId: qrSlotId,
+                date: markDate,
+                marks: [{ memberId: qrStudent.id, status: "present" }],
+            });
+            const markResult = result.results?.[0];
+            if (result.status !== "ok" || markResult?.status !== "ok") {
+                toast.error(markResult?.message ?? result.message ?? "Could not save attendance.");
+                return;
+            }
+            const className = qrClasses.find((classSlot) => classSlot.id === qrSlotId)?.name ?? "selected class";
+            toast.success(`Attendance marked for ${qrStudent.fullName} · ${className}`);
+            if (loadedQuery?.slotIds?.includes(qrSlotId)) roster.reload();
+            summary.reload();
+            handleQrDialogOpenChange(false);
+        }
+        catch (error) {
+            toast.error(error instanceof Error ? error.message : "Unable to mark this student's attendance.");
+        }
+        finally {
+            setQrSaving(false);
+        }
+    };
     const markWalkIn = async (memberId, status) => {
         // Walk-ins land in the first selected slot of the active group.
         const slotId = loadedQuery?.slotIds?.[0];
@@ -537,31 +658,80 @@ export function AttendancePage() {
         setWalkInSavingId(null);
     };
 
+    const changeMemberSlot = async (memberId, slotId) => {
+        setSelectedSlotByMember((previous) => ({ ...previous, [memberId]: slotId }));
+        const key = attendanceStatusKey(markDate, memberId, slotId);
+        if (Object.prototype.hasOwnProperty.call(savedStatuses, key)) return;
+        setLoadingSlotByMember((previous) => ({ ...previous, [memberId]: true }));
+        try {
+            const result = await data.getClassRoster(slotId, markDate);
+            const student = result?.students?.find((entry) => entry.memberId === memberId);
+            const status = student?.attendanceStatus ?? null;
+            setStatuses((previous) => ({ ...previous, [key]: status }));
+            setSavedStatuses((previous) => ({ ...previous, [key]: status }));
+        }
+        catch (error) {
+            toast.error(error instanceof Error ? error.message : "Unable to load attendance for this class.");
+        }
+        finally {
+            setLoadingSlotByMember((previous) => ({ ...previous, [memberId]: false }));
+        }
+    };
+
     const persist = async (marks) => {
         try {
-            // A combined roster spans several class slots — group each student's
-            // mark by their own slot and commit one request per slot.
+            // Each mark carries its selected class slot so students enrolled in
+            // multiple classes can be saved against the class chosen in their row.
             const bySlot = new Map();
-            const slotOf = new Map(students.map((s) => [s.memberId, s.slotId ?? loadedQuery?.slotIds?.[0]]));
             for (const m of marks) {
-                const sid = slotOf.get(m.memberId) ?? loadedQuery?.slotIds?.[0];
+                const sid = m.slotId ?? loadedQuery?.slotIds?.[0];
                 if (!sid) continue;
                 if (!bySlot.has(sid)) bySlot.set(sid, []);
                 bySlot.get(sid).push(m);
             }
             let total = 0;
+            const savedMarks = [];
+            const failedMarks = [];
             for (const [sid, slotMarks] of bySlot) {
                 const result = await data.markRosterAttendance({ slotId: sid, date: loadedQuery.date, marks: slotMarks });
                 if (result.status !== "ok") {
-                    toast.error(result.message ?? "Could not save attendance.");
-                    return false;
+                    failedMarks.push(...slotMarks.map((mark) => ({
+                        memberId: mark.memberId,
+                        message: result.message ?? "Could not save attendance.",
+                    })));
+                    continue;
                 }
-                total += result.marked ?? slotMarks.length;
+                if (Array.isArray(result.results)) {
+                    result.results.forEach((outcome, index) => {
+                        if (outcome?.status === "ok") {
+                            total += 1;
+                            savedMarks.push(slotMarks[index]);
+                        } else {
+                            failedMarks.push({
+                                memberId: outcome?.memberId ?? slotMarks[index]?.memberId,
+                                message: outcome?.message ?? "Could not save attendance.",
+                            });
+                        }
+                    });
+                } else {
+                    total += result.marked ?? slotMarks.length;
+                    savedMarks.push(...slotMarks);
+                }
             }
-            toast.success(`Saved ${total} ${total === 1 ? "student" : "students"}`);
+            if (failedMarks.length) {
+                const firstFailure = failedMarks[0];
+                toast.error(`${failedMarks.length} attendance ${failedMarks.length === 1 ? "mark" : "marks"} could not be saved: ${firstFailure.message}`);
+            } else {
+                toast.success(`Saved ${total} ${total === 1 ? "student" : "students"}`);
+            }
+            for (const mark of savedMarks) {
+                const key = attendanceStatusKey(loadedQuery?.date, mark.memberId, mark.slotId ?? loadedQuery?.slotIds?.[0]);
+                setStatuses((previous) => ({ ...previous, [key]: mark.status }));
+                setSavedStatuses((previous) => ({ ...previous, [key]: mark.status }));
+            }
             roster.reload(); // seed effect re-syncs statuses + savedStatuses from the server
             summary.reload();
-            return true;
+            return failedMarks.length === 0;
         }
         catch (error) {
             toast.error(error instanceof Error ? error.message : "Unable to save attendance.");
@@ -570,29 +740,41 @@ export function AttendancePage() {
     };
 
     // Rows whose local selection differs from the last saved state.
-    const pendingCount = students.filter((s) => statuses[s.memberId] && (statuses[s.memberId] ?? null) !== (savedStatuses[s.memberId] ?? null)).length;
+    const slotForMember = (student) => selectedSlotByMember[student.memberId] ?? student.slotId ?? loadedQuery?.slotIds?.[0];
+    const statusKeyFor = (student, slotId = slotForMember(student)) => attendanceStatusKey(markDate, student.memberId, slotId);
+    const pendingMarks = students.flatMap((student) => {
+        const enrolledIds = (student.enrolledSlotIds ?? [])
+            .filter((id) => activeSlots.some((slot) => slot.id === id));
+        const slotIds = enrolledIds.length > 0 ? enrolledIds : [slotForMember(student)].filter(Boolean);
+        return slotIds.flatMap((slotId) => {
+            const key = statusKeyFor(student, slotId);
+            return (statuses[key] ?? null) !== (savedStatuses[key] ?? null)
+                ? [{ memberId: student.memberId, slotId, status: statuses[key] }]
+                : [];
+        });
+    });
+    const pendingCount = pendingMarks.length;
     const hasChanges = pendingCount > 0;
 
     // Clicking a status before saving = local selection only (no API call).
-    const selectStatus = (memberId, status) => {
-        setStatuses((prev) => ({ ...prev, [memberId]: status }));
+    const selectStatus = (memberId, slotId, status) => {
+        const key = attendanceStatusKey(markDate, memberId, slotId);
+        setStatuses((prev) => ({ ...prev, [key]: prev[key] === status ? null : status }));
     };
 
     // Bulk Save — persists every pending mark at once.
     const saveAll = async () => {
         setSavingAll(true);
-        const marks = students
-            .filter((s) => statuses[s.memberId])
-            .map((s) => ({ memberId: s.memberId, status: statuses[s.memberId] }));
+        const marks = pendingMarks;
         if (marks.length > 0) await persist(marks);
         setSavingAll(false);
     };
 
     // Independent per-student edit (after a save) — persists that one row immediately.
-    const saveStudent = async (memberId, status) => {
-        setStatuses((prev) => ({ ...prev, [memberId]: status }));
+    const saveStudent = async (memberId, slotId, status) => {
+        setStatuses((prev) => ({ ...prev, [attendanceStatusKey(markDate, memberId, slotId)]: status }));
         setSavingId(memberId);
-        const ok = await persist([{ memberId, status }]);
+        const ok = await persist([{ memberId, slotId, status }]);
         setSavingId(null);
         if (ok) setEditingId(null);
     };
@@ -609,11 +791,7 @@ export function AttendancePage() {
     const [viewPage, setViewPage] = useState(1);
     const [editing, setEditing] = useState(null); // attendance record being corrected
 
-    const dayRange = useMemo(() => {
-        const [y, m, d] = viewDate.split("-").map(Number);
-        const start = new Date(y, m - 1, d);
-        return { from: start.toISOString(), to: new Date(start.getTime() + 86_399_999).toISOString() };
-    }, [viewDate]);
+    const dayRange = useMemo(() => ({ from: viewDate, to: viewDate }), [viewDate]);
 
     const list = useAsync(() => listAllAttendance(data, dayRange), [data, dayRange], {
         enabled: activeTab === "view",
@@ -625,11 +803,7 @@ export function AttendancePage() {
     const [viewAllDate, setViewAllDate] = useState(() => ymdOf(new Date()));
     const [viewAllStatusFilter, setViewAllStatusFilter] = useState("all");
     const [viewAllPage, setViewAllPage] = useState(1);
-    const viewAllRange = useMemo(() => {
-        const [y, m, d] = viewAllDate.split("-").map(Number);
-        const start = new Date(y, m - 1, d);
-        return { from: start.toISOString(), to: new Date(start.getTime() + 86_399_999).toISOString() };
-    }, [viewAllDate]);
+    const viewAllRange = useMemo(() => ({ from: viewAllDate, to: viewAllDate }), [viewAllDate]);
     const viewAllMembers = useAsync(() => data.listAllMembers(), [data], { enabled: activeTab === "all" });
     const viewAllList = useAsync(() => listAllAttendance(data, viewAllRange), [data, viewAllRange], { enabled: activeTab === "all" });
     const viewAllRows = useMemo(() => {
@@ -722,7 +896,10 @@ export function AttendancePage() {
        polled notification; a burst reloads the roster, register and state
        cards so the page updates in real time (never over staff's unsaved
        local P/L/A picks, and throttled so one burst = one reload). */
-    const hasUnsavedMarks = useMemo(() => students.some((s) => (statuses[s.memberId] ?? null) !== (savedStatuses[s.memberId] ?? null)), [students, statuses, savedStatuses]);
+    const hasUnsavedMarks = students.some((student) => {
+        const key = statusKeyFor(student);
+        return (statuses[key] ?? null) !== (savedStatuses[key] ?? null);
+    });
     const lastLiveReloadRef = useRef(0);
     const reloadSummary = summary.reload;
     const reloadRoster = roster.reload;
@@ -870,6 +1047,7 @@ export function AttendancePage() {
           </div>
         ) : null}
         <TabsContent value="mark">
+     
         {/* Mobile: roster filters sit right under the tab bar, outside the
             card — the roster below is its own card (mobile-first spec). */}
         <div className="mb-3 sm:hidden">
@@ -980,9 +1158,15 @@ export function AttendancePage() {
                     No students match the selected filters.
               </div>) : (<ul className="space-y-2 p-0 sm:space-y-0 sm:divide-y sm:divide-border/60 sm:p-0">
                 {visibleStudents.map((s) => {
-              const saved = savedStatuses[s.memberId] ?? null;
+              const slotId = slotForMember(s);
+              const statusKey = statusKeyFor(s);
+              const saved = savedStatuses[statusKey] ?? null;
+              const activeEnrollmentSlots = (s.enrolledSlotIds ?? [])
+                .map((id) => activeSlots.find((slot) => slot.id === id))
+                .filter(Boolean);
+              const isLoadingSlot = Boolean(loadingSlotByMember[s.memberId]);
               const isEditing = editingId === s.memberId;
-              const isSaved = Boolean(saved) && !isEditing;
+              const isSaved = Boolean(saved) && !isEditing && statuses[statusKey] === saved;
               const enrolled = slotLabelOf(s);
               return (<li key={s.memberId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/60 px-3 py-2.5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] sm:rounded-none sm:border-0 sm:px-4 sm:py-3 sm:shadow-none">
                     <div className="flex min-w-0 items-center gap-3">
@@ -1025,24 +1209,34 @@ export function AttendancePage() {
                       </div>
                       {savingId === s.memberId ? <Loader2Icon className="size-3.5 animate-spin text-muted-foreground"/> : null}
                     </div>
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                    {activeEnrollmentSlots.length > 1 ? (<select
+                        aria-label={`Class for ${s.fullName}`}
+                        className="h-8 max-w-40 rounded-md border border-input bg-background px-2 text-xs"
+                        value={slotId}
+                        disabled={isLoadingSlot || savingId === s.memberId}
+                        onChange={(event) => void changeMemberSlot(s.memberId, event.target.value)}
+                      >
+                        {activeEnrollmentSlots.map((slot) => (<option key={slot.id} value={slot.id}>
+                            {slot.name} · {formatSlot(slot)}
+                          </option>))}
+                      </select>) : null}
+                    {isLoadingSlot ? <Loader2Icon className="size-3.5 animate-spin text-muted-foreground"/> : null}
                     {isSaved ? (<div className="flex items-center gap-1.5">
-                        <button type="button" className="cursor-pointer transition-opacity hover:opacity-80" aria-label={`Edit attendance for ${s.fullName}`} onClick={() => {
-                setEditingId(s.memberId);
-                setStatuses((prev) => ({ ...prev, [s.memberId]: saved }));
-            }}>
+                        <button type="button" className="cursor-pointer transition-opacity hover:opacity-80" aria-label={`Remove attendance for ${s.fullName}`} title="Remove attendance" disabled={savingId === s.memberId} onClick={() => saveStudent(s.memberId, slotId, null)}>
                           <StatusTick status={saved}/>
                         </button>
                         <Button size="sm" variant="outline" className="h-7 w-7 rounded-full p-0 text-xs text-muted-foreground hover:text-emerald-600" aria-label={`Edit attendance for ${s.fullName}`} onClick={() => {
                 setEditingId(s.memberId);
-                setStatuses((prev) => ({ ...prev, [s.memberId]: saved }));
+                setStatuses((prev) => ({ ...prev, [statusKey]: saved }));
             }}>
                           <PencilIcon className="size-3"/>
                         </Button>
                       </div>) : (<div className="flex items-center gap-1.5">
                         {STATUS_ORDER.map((st) => {
                 const meta = STATUS_META[st];
-                const active = statuses[s.memberId] === st;
-                return (<Button key={st} size="sm" variant={active ? "secondary" : "outline"} aria-label={meta.label} title={meta.label} aria-pressed={active} className={cn("h-8 gap-1 rounded-full px-2 text-xs whitespace-nowrap transition-colors sm:h-9 sm:gap-1.5 sm:px-2.5 sm:font-bold sm:text-[13px]", active ? meta.activeText : cn("text-muted-foreground", meta.hover))} onClick={() => isEditing ? saveStudent(s.memberId, st) : selectStatus(s.memberId, st)}>
+                const active = statuses[statusKey] === st;
+                return (<Button key={st} size="sm" variant={active ? "secondary" : "outline"} aria-label={meta.label} title={meta.label} aria-pressed={active} disabled={isLoadingSlot || savingId === s.memberId} className={cn("h-8 gap-1 rounded-full px-2 text-xs whitespace-nowrap transition-colors sm:h-9 sm:gap-1.5 sm:px-2.5 sm:font-bold sm:text-[13px]", active ? meta.activeText : cn("text-muted-foreground", meta.hover))} onClick={() => isEditing ? saveStudent(s.memberId, slotId, st) : selectStatus(s.memberId, slotId, st)}>
                               <span className={cn("inline-flex size-3.5 shrink-0 items-center justify-center rounded-full border-2 text-white transition-colors sm:size-4", active ? meta.activeRing : "border-border/60")}>
                                 {active ? (<CheckIcon className="size-2 sm:size-2.5" strokeWidth={3}/>) : null}
                               </span>
@@ -1053,6 +1247,7 @@ export function AttendancePage() {
                             <XIcon className="size-3.5"/>
                           </Button>) : null}
                       </div>)}
+                    </div>
                   </li>);
             })}
               </ul>)}
@@ -1484,6 +1679,76 @@ export function AttendancePage() {
         </div>
       </TabsContent>
       </Tabs>
+
+      <Dialog open={qrDialogOpen} onOpenChange={handleQrDialogOpenChange}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Mark attendance by student QR</DialogTitle>
+            <DialogDescription>
+              Scan the student's personal QR code, choose their class, and mark attendance for {markDate}.
+            </DialogDescription>
+          </DialogHeader>
+          {qrStudent ? (
+            <div className="space-y-4">
+              <div className="flex items-center gap-3 rounded-lg border border-border/70 p-3">
+                <SmartImage src={qrStudent.photoUrl} name={qrStudent.fullName ?? "Student"} className="size-10 shrink-0"/>
+                <div className="min-w-0">
+                  <p className="truncate font-medium">{qrStudent.fullName}</p>
+                  <p className="text-sm text-muted-foreground">Student QR recognized</p>
+                </div>
+              </div>
+              {qrClasses.length > 0 ? (
+                <div className="space-y-2">
+                  <Label htmlFor="qr-class-select">Class</Label>
+                  <Select value={qrSlotId} onValueChange={setQrSlotId}>
+                    <SelectTrigger id="qr-class-select" aria-label="Class for scanned student">
+                      <SelectValue placeholder="Choose a class"/>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {qrClasses.map((classSlot) => (
+                        <SelectItem key={classSlot.id} value={classSlot.id}>{classSlot.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : (
+                <p className="rounded-lg border border-border/70 p-3 text-sm text-muted-foreground">
+                  No active enrolled classes were found for this student.
+                </p>
+              )}
+              <DialogFooter className="flex-col-reverse gap-2 sm:flex-row">
+                <Button type="button" variant="outline" onClick={clearQrStudent} disabled={qrSaving}>
+                  Scan another student
+                </Button>
+                <Button type="button" onClick={markQrStudent} disabled={!qrSlotId || qrSaving}>
+                  {qrSaving ? <Loader2Icon className="size-4 animate-spin"/> : <CheckIcon className="size-4"/>}
+                  Mark present
+                </Button>
+              </DialogFooter>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <CameraScanner
+                active={qrDialogOpen && !qrLookupLoading && !qrStudent}
+                attempt={qrAttempt}
+                onDecoded={handleStudentQrDecoded}
+                onStatus={setQrCameraStatus}
+              />
+              {qrLookupLoading ? (
+                <p className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+                  <Loader2Icon className="size-4 animate-spin"/> Looking up student…
+                </p>
+              ) : qrCameraStatus.state === "error" ? (
+                <p role="alert" className="text-sm text-destructive">{qrCameraStatus.message}</p>
+              ) : (
+                <p className="text-center text-sm text-muted-foreground">
+                  {qrCameraStatus.state === "scanning" ? "Point the camera at the student's QR code." : "Starting camera…"}
+                </p>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <AttendanceCorrectionDialog record={editing} open={editing !== null} onOpenChange={(open) => {
             if (!open)

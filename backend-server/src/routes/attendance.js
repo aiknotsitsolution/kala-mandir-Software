@@ -27,6 +27,7 @@ import {
   hourLabel,
   parseDateOnly,
   ymdInTz,
+  instantInTz,
 } from "../lib/dates.js";
 import { loadGymContext } from "../services/context.js";
 import { runCheckIn } from "../services/checkin.js";
@@ -125,6 +126,72 @@ const classMarkSchema = z.object({
   method: scanMethod.optional(),
   notes: z.string().nullish(),
 });
+
+const classQrLookupSchema = z.object({
+  token: z.string().min(1, "Student QR token is required"),
+});
+
+/** POST /api/attendance/class-qr-lookup { token } → member + enrolled active classes. */
+router.post(
+  "/attendance/class-qr-lookup",
+  requireAuth,
+  requireCap("attendance.mark"),
+  asyncHandler(async (req, res) => {
+    const input = parseBody(classQrLookupSchema, req.body);
+    const member = await Member.findOne({
+      gymId: req.user.gymId,
+      qrToken: input.token,
+    })
+      .select("_id fullName photoUrl status qrStatus")
+      .lean();
+    if (!member || member.qrStatus !== "active") {
+      throw badRequest("This student QR code is not recognized or has been revoked.", "invalid_qr");
+    }
+    if (member.status !== "active") {
+      throw badRequest("This student is inactive.", "member_inactive");
+    }
+
+    const enrollments = await SlotEnrollment.find({
+      gymId: req.user.gymId,
+      memberId: member._id,
+      status: "enrolled",
+    })
+      .select("slotId")
+      .lean();
+    const slotIds = [...new Set(enrollments.map((enrollment) => String(enrollment.slotId)))];
+    let classes = slotIds.length
+      ? await ClassSlot.find({
+          gymId: req.user.gymId,
+          _id: { $in: slotIds },
+          isActive: true,
+        })
+          .select("name startTime endTime weekdays instructorId")
+          .sort({ startTime: 1 })
+          .lean()
+      : [];
+
+    if (req.user.role === "trainer") {
+      const profile = await StaffProfile.findOne({
+        gymId: req.user.gymId,
+        profileId: req.user.id,
+      }).lean();
+      classes = classes.filter((classSlot) =>
+        String(classSlot.instructorId ?? "") === String(profile?._id ?? ""));
+    }
+
+    res.json({
+      member: {
+        id: String(member._id),
+        fullName: member.fullName,
+        photoUrl: member.photoUrl ?? null,
+      },
+      classes: classes.map((classSlot) => ({
+        id: String(classSlot._id),
+        name: classSlot.name,
+      })),
+    });
+  }),
+);
 
 /**
  * GET /api/attendance/class-roster?slotId&date → the instructor's
@@ -347,7 +414,7 @@ const rosterMarkSchema = z.object({
     .array(
       z.object({
         memberId: z.string().min(1),
-        status: z.enum(["present", "late", "absent", "leave", "holiday"]),
+        status: z.enum(["present", "late", "absent", "leave", "holiday"]).nullable(),
       }),
     )
     .min(1, "Mark at least one student"),
@@ -505,25 +572,28 @@ router.get(
     const gymId = req.user.gymId;
     await autoCheckoutDueAttendance({ gymId });
     const gymFilter = { gymId: new Types.ObjectId(gymId) };
+    const ctx = await loadGymContext(gymId);
     const filter = req.query.visitsOnly === "true"
       ? visitRecordFilter(gymFilter)
       : gymFilter;
-    // Date-only bounds need explicit handling: new Date("2026-10-22") is UTC
-    // midnight, which silently drops the whole "to" day (22 Oct visits land
-    // after 00:00 UTC). Date-only `to` spans the full day instead.
+    // Calendar dates are interpreted in the gym timezone, matching class
+    // session dates and avoiding browser/server timezone mismatches.
     const fromRaw = req.query.from ? String(req.query.from) : null;
     const toRaw = req.query.to ? String(req.query.to) : null;
     if (fromRaw || toRaw) {
       filter.checkIn = {};
       if (fromRaw) {
         filter.checkIn.$gte = /^\d{4}-\d{2}-\d{2}$/.test(fromRaw)
-          ? new Date(`${fromRaw}T00:00:00.000Z`)
+          ? instantInTz(fromRaw, "00:00", ctx.tz)
           : new Date(fromRaw);
       }
       if (toRaw) {
-        filter.checkIn.$lte = /^\d{4}-\d{2}-\d{2}$/.test(toRaw)
-          ? new Date(`${toRaw}T23:59:59.999Z`)
-          : new Date(toRaw);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(toRaw)) {
+          const nextDate = addDays(parseDateOnly(toRaw), 1).toISOString().slice(0, 10);
+          filter.checkIn.$lt = instantInTz(nextDate, "00:00", ctx.tz);
+        } else {
+          filter.checkIn.$lte = new Date(toRaw);
+        }
       }
     }
     if (req.query.memberId && Types.ObjectId.isValid(String(req.query.memberId))) {
@@ -552,7 +622,6 @@ router.get(
       }
     }
 
-    const ctx = await loadGymContext(gymId);
     const page = intParam(req.query.page, 1);
     const pageSize = intParam(req.query.pageSize, 15, { min: 5, max: 100 });
     const [result] = await AttendanceRecord.aggregate([
