@@ -5,12 +5,14 @@ import { Skeleton, ErrorState } from "@/components/shared/States";
 import { useAuth, useData } from "@/auth/AuthProvider";
 import { useAsync } from "@/hooks";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { greetingForHour, computeVisitStats } from "./paper";
 import { Settle, SectionHeading } from "./PaperBits";
 import { MembershipPass } from "./MembershipPass";
 import { ScanGymQrDialog } from "./ScanGymQrDialog";
 import { StatsTickets } from "./StatsTickets";
 import { ClassTickets } from "./ClassTickets";
+import { ClassAttendanceDialog } from "./ClassAttendanceDialog";
 import { VisitCalendar } from "./VisitCalendar";
 import { ReceiptStubs } from "./ReceiptStubs";
 import { GYM_CHECKIN_PARAM } from "@/lib/qr";
@@ -81,6 +83,7 @@ export function MemberPortalPage() {
     const data = useData();
     const { session } = useAuth();
     const [scanOpen, setScanOpen] = useState(false);
+    const [classAttendanceOpen, setClassAttendanceOpen] = useState(false);
     const [scanBump, setScanBump] = useState(0);
     const [searchParams, setSearchParams] = useSearchParams();
     const pendingGymToken = searchParams.get(GYM_CHECKIN_PARAM);
@@ -136,6 +139,7 @@ export function MemberPortalPage() {
         onOpenChange={handleScanDialogOpenChange}
         onScanDone={() => setScanBump((n) => n + 1)}
       />
+      <ClassAttendanceDialog open={classAttendanceOpen} onOpenChange={setClassAttendanceOpen}/>
 
       {/* ---------- hero: 3D membership pass ---------- */}
       <Settle delay={0.08} rotate={0}>
@@ -178,7 +182,12 @@ export function MemberPortalPage() {
       {/* ---------- classes: boarding passes ---------- */}
       <Settle delay={0.24}>
         <section aria-labelledby="classes-heading" className="space-y-3">
-          <SectionHeading title={<span id="classes-heading">My classes</span>}/>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <SectionHeading title={<span id="classes-heading">My classes</span>}/>
+            <Button type="button" variant="outline" size="sm" onClick={() => setClassAttendanceOpen(true)}>
+              Mark class attendance
+            </Button>
+          </div>
           <ClassTickets classes={classes}/>
         </section>
       </Settle>

@@ -40,6 +40,7 @@ import {
   assertSelfCheckinAllowed,
   runMemberSelfCheckIn,
 } from "../services/gymSelfCheckin.js";
+import { markSlotAttendance } from "../services/classAttendance.js";
 
 /**
  * Member self-service portal — every route is scoped to the caller's own
@@ -405,6 +406,40 @@ router.get(
         (a, b) => new Date(a.class.startsAt ?? 0) - new Date(b.class.startsAt ?? 0),
       ),
     );
+  }),
+);
+
+const selfClassAttendanceSchema = z.object({
+  slotId: z.string().regex(/^[a-f\d]{24}$/i, "Class slot ID is invalid"),
+});
+
+/** POST /api/me/class-attendance — mark today's attendance for an enrolled class at any time. */
+router.post(
+  "/class-attendance",
+  asyncHandler(async (req, res) => {
+    const input = parseBody(selfClassAttendanceSchema, req.body);
+    const member = await loadSelf(req);
+    const enrollment = await SlotEnrollment.findOne({
+      gymId: req.user.gymId,
+      memberId: member._id,
+      slotId: input.slotId,
+      status: "enrolled",
+    }).lean();
+    if (!enrollment) throw forbidden("You are not enrolled in this class", "not_enrolled");
+
+    const ctx = await loadGymContext(req.user.gymId);
+    const result = await markSlotAttendance({
+      gymId: req.user.gymId,
+      actorId: req.user.id,
+      actorRole: "member",
+      slotId: input.slotId,
+      lookup: { memberId: String(member._id) },
+      method: "class",
+      notes: "Attendance marked by the student",
+      ctx,
+      allowOffSchedule: true,
+    });
+    res.json(result);
   }),
 );
 

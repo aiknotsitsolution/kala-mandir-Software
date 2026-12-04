@@ -476,6 +476,9 @@ export class ApiDataService {
         const rows = await apiGet("/me/classes");
         return rows ?? [];
     }
+    async markMyClassAttendance(slotId) {
+        return apiPost("/me/class-attendance", { slotId });
+    }
     async changeMyPassword(currentPassword, newPassword) {
         // 204 on success; 403 (wrong current password) surfaces as an ApiError with the server message.
         await apiPost("/me/password", { currentPassword, newPassword });

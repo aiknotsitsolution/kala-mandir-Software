@@ -114,6 +114,7 @@ async function trainerProfile(gymId, actorRole, actorId)
  * @param {string} params.actorRole  "owner"|"admin"|"front_desk"|"trainer"
  * @param {string} params.slotId     ClassSlot id
  * @param {string} params.date       "YYYY-MM-DD" (defaults to today in tz)
+ * @param {boolean} params.allowOffSchedule  Allow member self-marks on any day.
  * @param {{token?: string, memberId?: string}} params.lookup
  * @param {"qr"|"manual"|"class"} params.method
  * @param {string|null} params.notes
@@ -126,6 +127,7 @@ export async function markSlotAttendance({
   actorRole,
   slotId,
   date,
+  allowOffSchedule = false,
   lookup,
   method = "class",
   /** Optional register status (present/late/absent). Auto-marks pass "present"
@@ -174,7 +176,7 @@ export async function markSlotAttendance({
 
     // 3. The date must fall on one of the slot's scheduled weekdays.
     const weekday = weekdayInTz(sessionDate, tz);
-    if (!Array.isArray(slot.weekdays) || !slot.weekdays.some((d) => Number(d) === weekday))
+    if (!allowOffSchedule && (!Array.isArray(slot.weekdays) || !slot.weekdays.some((d) => Number(d) === weekday)))
     {
       return rejected("not_a_slot_day", { weekday, slotWeekdays: slot.weekdays }, null, null, null, session);
     }
