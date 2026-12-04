@@ -48,6 +48,13 @@ function memberSummary(member, membership = null, planDoc = null, effective = nu
   };
 }
 
+export function isCheckinCooldownActive({ lastCheckIn, now, cooldownMinutes, skipCooldown = false }) {
+  return Boolean(lastCheckIn)
+    && !skipCooldown
+    && cooldownMinutes > 0
+    && now.getTime() - new Date(lastCheckIn).getTime() < cooldownMinutes * 60_000;
+}
+
 async function rejected(session, reason, member = null, membership = null, extra = {}, effective = null) {
   const result = {
     status: "rejected",
@@ -75,7 +82,16 @@ async function rejected(session, reason, member = null, membership = null, extra
  * @param {object} params.ctx { settings, tz, now, expiringSoonDays }
  * @returns {Promise<CheckInResult>} HTTP 200 in both ok and rejected cases.
  */
-export async function runCheckIn({ gymId, actorId, lookup, method = "qr", notes = null, meta = {}, ctx }) {
+export async function runCheckIn({
+  gymId,
+  actorId,
+  lookup,
+  method = "qr",
+  notes = null,
+  meta = {},
+  ctx,
+  skipCooldown = false,
+}) {
   const { settings, tz } = ctx;
   const now = new Date();
   const today = parseDateOnly(ymdInTz(now, tz));
@@ -147,7 +163,12 @@ export async function runCheckIn({ gymId, actorId, lookup, method = "qr", notes 
     if (last) {
       const diffMs = now.getTime() - new Date(last.checkIn).getTime();
       if (diffMs < 60_000) return rejected(session, "duplicate", member, membership);
-      if (cooldownMinutes > 0 && diffMs < cooldownMinutes * 60_000) {
+      if (isCheckinCooldownActive({
+        lastCheckIn: last.checkIn,
+        now,
+        cooldownMinutes,
+        skipCooldown,
+      })) {
         return rejected(session, "cooldown", member, membership, {
           nextCheckInAt: new Date(new Date(last.checkIn).getTime() + cooldownMinutes * 60_000).toISOString(),
         });

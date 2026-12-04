@@ -402,6 +402,7 @@ export async function runMemberSelfCheckIn({ member, actorId, ctx, notes = null,
     notes,
     meta: { slotName: activeSlotLabels.join(", "), slotNames: activeSlotLabels },
     ctx,
+    skipCooldown: true,
   });
   if (result.status !== "ok") {
     if (result.reason === "expired" || result.reason === "no_membership") {
