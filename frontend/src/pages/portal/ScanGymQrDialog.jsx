@@ -13,7 +13,7 @@ import { parseQrPayload } from "@/lib/qr";
  * Scanning only prepares the shared gym token; attendance is recorded after the
  * student confirms with the button. The server resolves their member ID.
  */
-export function ScanGymQrDialog({ open, initialToken = null, onOpenChange, onScanDone }) {
+export function ScanGymQrDialog({ open, initialToken = null, isCheckedIn = false, onOpenChange, onScanDone }) {
     const data = useData();
     const [attempt, setAttempt] = useState(0);
     const [status, setStatus] = useState({ state: "starting" });
@@ -39,8 +39,8 @@ export function ScanGymQrDialog({ open, initialToken = null, onOpenChange, onSca
     }, [open, initialToken]);
 
     useEffect(() => {
-        setSelectedClassId(enrolledClasses.length === 1 ? enrolledClasses[0].class.id : "");
-    }, [scannedToken, enrolledClasses]);
+        setSelectedClassId(!isCheckedIn && enrolledClasses.length === 1 ? enrolledClasses[0].class.id : "");
+    }, [scannedToken, enrolledClasses, isCheckedIn]);
 
     const handleDecoded = (text) => {
         const now = Date.now();
@@ -57,22 +57,22 @@ export function ScanGymQrDialog({ open, initialToken = null, onOpenChange, onSca
         setStatus({ state: "ready" });
     };
 
-    const handleMarkAttendance = async () => {
+    const handleConfirmAttendance = async () => {
         if (!scannedToken
             || busyRef.current
-            || myClasses.loading
-            || myClasses.error
-            || (enrolledClasses.length > 0 && !selectedClassId))
+            || (!isCheckedIn && (myClasses.loading
+                || myClasses.error
+                || (enrolledClasses.length > 0 && !selectedClassId))))
             return;
         busyRef.current = true;
         setStatus({ state: "marking" });
         try {
             let coords = null;
-            if (gym.data?.locationRequired) {
+            if (!isCheckedIn && gym.data?.locationRequired) {
                 setStatus({ state: "locating" });
                 coords = await getCurrentCoords();
             }
-            const result = selectedClassId
+            const result = !isCheckedIn && selectedClassId
                 ? await data.gymScan(scannedToken, coords, selectedClassId)
                 : await data.gymScan(scannedToken, coords);
             toast.success(result.message ?? (result.action === "check_out" ? "Checked out." : "Attendance marked."));
@@ -96,7 +96,7 @@ export function ScanGymQrDialog({ open, initialToken = null, onOpenChange, onSca
           <DialogTitle>Scan the studio QR</DialogTitle>
           <DialogDescription>
             {scannedToken
-              ? "QR scanned. Tap Mark attendance to confirm; scanning alone does not record anything."
+              ? `QR scanned. Tap ${isCheckedIn ? "Check out" : "Mark attendance"} to confirm; scanning alone does not record anything.`
               : "Point your camera at the single printed QR at the front desk."}
           </DialogDescription>
         </DialogHeader>
@@ -108,9 +108,13 @@ export function ScanGymQrDialog({ open, initialToken = null, onOpenChange, onSca
             </span>
             <div className="space-y-1">
               <p className="text-sm font-semibold">Studio QR scanned</p>
-              <p className="text-xs text-muted-foreground">Your attendance will be recorded only after you confirm below.</p>
+              <p className="text-xs text-muted-foreground">
+                {isCheckedIn
+                  ? "Your check-out will be recorded only after you confirm below."
+                  : "Your attendance will be recorded only after you confirm below."}
+              </p>
             </div>
-            {myClasses.loading ? (
+            {isCheckedIn ? null : myClasses.loading ? (
               <p role="status" className="text-sm text-muted-foreground">Loading your enrolled classes…</p>
             ) : myClasses.error ? (
               <div role="alert" className="space-y-2 text-sm text-destructive">
@@ -146,11 +150,17 @@ export function ScanGymQrDialog({ open, initialToken = null, onOpenChange, onSca
             <div className="flex flex-col gap-2">
               <Button
                 type="button"
-                onClick={handleMarkAttendance}
-                disabled={marking || myClasses.loading || Boolean(myClasses.error) || (enrolledClasses.length > 0 && !selectedClassId)}
+                onClick={handleConfirmAttendance}
+                disabled={marking || (!isCheckedIn && (myClasses.loading || Boolean(myClasses.error) || (enrolledClasses.length > 0 && !selectedClassId)))}
               >
                 {marking ? <Loader2Icon className="size-4 animate-spin"/> : <CheckCircle2Icon className="size-4"/>}
-                {status.state === "locating" ? "Getting your location…" : marking ? "Marking attendance…" : "Mark attendance"}
+                {status.state === "locating"
+                  ? "Getting your location…"
+                  : marking
+                    ? (isCheckedIn ? "Checking out…" : "Marking attendance…")
+                    : isCheckedIn
+                      ? "Check out"
+                      : "Mark attendance"}
               </Button>
               <Button
                 type="button"

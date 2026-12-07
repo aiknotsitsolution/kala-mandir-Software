@@ -1,12 +1,13 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ScanGymQrDialog } from "@/pages/portal/ScanGymQrDialog";
 
 const TOKEN = "0123456789abcdef0123456789abcdef";
-const { mockData, mockClasses, mockOnScanDone, mockOnOpenChange } = vi.hoisted(() => ({
+const { mockData, mockClasses, mockClassesState, mockOnScanDone, mockOnOpenChange } = vi.hoisted(() => ({
     mockData: {},
     mockClasses: [],
+    mockClassesState: { loading: false, error: null },
     mockOnScanDone: vi.fn(),
     mockOnOpenChange: vi.fn(),
 }));
@@ -17,7 +18,7 @@ vi.mock("@/auth/hooks", () => ({
 
 vi.mock("@/hooks", () => ({
     useAsync: (query) => query.toString().includes("listMyClasses")
-        ? { data: mockClasses, loading: false, error: null, reload: vi.fn() }
+        ? { data: mockClasses, ...mockClassesState, reload: vi.fn() }
         : { data: { locationRequired: false }, loading: false, error: null, reload: vi.fn() },
 }));
 
@@ -28,6 +29,11 @@ vi.mock("@/pages/attendance/CameraScanner", () => ({
 }));
 
 describe("ScanGymQrDialog", () => {
+    beforeEach(() => {
+        mockClassesState.loading = false;
+        mockClassesState.error = null;
+    });
+
     it("waits for the student's confirmation before recording attendance", async () => {
         const user = userEvent.setup();
         mockClasses.splice(0, mockClasses.length);
@@ -59,6 +65,38 @@ describe("ScanGymQrDialog", () => {
 
         expect(await screen.findByRole("button", { name: "Mark attendance" })).toBeInTheDocument();
         expect(mockData.gymScan).not.toHaveBeenCalled();
+    });
+
+    it("shows only the checkout action for a student already inside the studio", async () => {
+        const user = userEvent.setup();
+        mockClassesState.error = "Unable to load classes";
+        mockClasses.splice(0, mockClasses.length,
+            {
+                enrollment: { status: "enrolled" },
+                class: { id: "slot-kathak", kind: "recurring", name: "Kathak" },
+            },
+            {
+                enrollment: { status: "enrolled" },
+                class: { id: "slot-bharatanatyam", kind: "recurring", name: "Bharatanatyam" },
+            },
+        );
+        Object.assign(mockData, {
+            gymScan: vi.fn(async () => ({ action: "check_out", message: "Checked out" })),
+        });
+        mockOnScanDone.mockReset();
+        mockOnOpenChange.mockReset();
+
+        render(<ScanGymQrDialog open initialToken={TOKEN} isCheckedIn onOpenChange={mockOnOpenChange} onScanDone={mockOnScanDone}/>);
+
+        expect(await screen.findByRole("button", { name: "Check out" })).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Mark attendance" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", { name: "Check out" }));
+
+        expect(mockData.gymScan).toHaveBeenCalledWith(TOKEN, null);
+        expect(mockOnScanDone).toHaveBeenCalledWith({ action: "check_out", message: "Checked out" });
+        expect(mockOnOpenChange).toHaveBeenCalledWith(false);
     });
 
     it("requires a student with multiple classes to choose which class to mark", async () => {

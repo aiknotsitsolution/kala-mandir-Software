@@ -85,6 +85,7 @@ export function MemberPortalPage() {
     const [scanOpen, setScanOpen] = useState(false);
     const [classAttendanceOpen, setClassAttendanceOpen] = useState(false);
     const [scanBump, setScanBump] = useState(0);
+    const [insideStudio, setInsideStudio] = useState(null);
     const [searchParams, setSearchParams] = useSearchParams();
     const pendingGymToken = searchParams.get(GYM_CHECKIN_PARAM);
     const scanDialogOpen = scanOpen || Boolean(pendingGymToken);
@@ -94,6 +95,8 @@ export function MemberPortalPage() {
     const payments = useAsync(() => data.listMyPayments(), [data]);
 
     const me = profile.data;
+    const isCheckedIn = insideStudio ?? (attendance.data ?? []).some((record) =>
+        record.status === "checked_in" && !record.checkOut);
     const firstName = (me?.fullName ?? session?.profile.fullName ?? "").split(" ")[0] || "there";
     const now = new Date();
     const todayLabel = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
@@ -137,8 +140,13 @@ export function MemberPortalPage() {
       <ScanGymQrDialog
         open={scanDialogOpen}
         initialToken={pendingGymToken}
+        isCheckedIn={isCheckedIn}
         onOpenChange={handleScanDialogOpenChange}
-        onScanDone={() => setScanBump((n) => n + 1)}
+        onScanDone={(result) => {
+            if (result?.action === "check_in") setInsideStudio(true);
+            else if (result?.action === "check_out") setInsideStudio(false);
+            setScanBump((n) => n + 1);
+        }}
       />
       <ClassAttendanceDialog open={classAttendanceOpen} onOpenChange={setClassAttendanceOpen}/>
 
