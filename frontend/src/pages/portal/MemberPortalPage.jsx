@@ -174,7 +174,7 @@ export function MemberPortalPage() {
             { label: "Visits this month", value: attendance.loading && !attendance.data ? "…" : stats.thisMonth, sub: "since the 1st" },
             { label: "Visit streak", value: attendance.loading && !attendance.data ? "…" : stats.streak, sub: stats.streak === 1 ? "day in a row" : "days in a row" },
             { label: "Total visits", value: attendance.loading && !attendance.data ? "…" : stats.total, sub: "on record" },
-            { label: "Classes left", value: profile.loading && !me ? "…" : !quota || quota.status === "none" ? "—" : quota.status === "exceeded" ? `${quota.exceeded} over` : quota.remaining, sub: !quota || quota.status === "none" ? "no class quota" : `of ${quota.quota} paid` },
+            { label: "Classes left", value: profile.loading && !me ? "…" : !quota || quota.status === "none" ? "—" : quota.status === "exceeded" ? `${quota.exceeded} over` : quota.remaining, sub: !quota || quota.status === "none" ? "no class quota" : `of ${quota.quota} classes` },
         ]}/>
           {attendance.error && !attendance.data ? (<p className="mt-3 text-xs text-muted-foreground">
               Visit stats unavailable — <button type="button" onClick={attendance.reload} className="underline underline-offset-4 hover:text-foreground">retry</button>
