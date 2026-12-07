@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { EmptyState, ErrorState, Skeleton } from "@/components/shared/States";
-import { useAuth, useData } from "@/auth/AuthProvider";
+import { useAuth, useData } from "@/auth/hooks";
 import { useAsync, useSubmitGuard } from "@/hooks";
 import { applyTheme, resolveMode, THEME_ACCENTS, THEME_MODES } from "@/lib/theme";
 import { getCurrentCoords } from "@/lib/geo";

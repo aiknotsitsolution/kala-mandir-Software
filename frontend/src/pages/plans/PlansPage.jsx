@@ -7,7 +7,7 @@ import { PlusIcon, TagsIcon } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { EmptyState, ErrorState, SearchEmptyState, Skeleton } from "@/components/shared/States";
 import { Button } from "@/components/ui/button";
-import { useAuth, useData } from "@/auth/AuthProvider";
+import { useAuth, useData } from "@/auth/hooks";
 import { useAsync } from "@/hooks";
 import { can } from "@/lib/permissions";
 import { PlanCard } from "./PlanCard";

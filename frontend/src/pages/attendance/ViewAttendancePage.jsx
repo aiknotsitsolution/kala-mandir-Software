@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, } from "@/components/ui/table";
-import { useData } from "@/auth/AuthProvider";
+import { useData } from "@/auth/hooks";
 import { useAsync } from "@/hooks";
 import { downloadCsv, toCsv } from "@/lib/csv";
 import { formatDateTime, formatNumberIN, formatTime } from "@/lib/format";

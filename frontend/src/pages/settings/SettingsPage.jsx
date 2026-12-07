@@ -17,7 +17,7 @@ import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { appVersion, gymTimezone } from "@/config/env";
-import { useAuth, useData } from "@/auth/AuthProvider";
+import { useAuth, useData } from "@/auth/hooks";
 import { useAsync, useSubmitGuard } from "@/hooks";
 import { formatDateTime, titleCase } from "@/lib/format";
 import { can, ROLE_LABELS } from "@/lib/permissions";

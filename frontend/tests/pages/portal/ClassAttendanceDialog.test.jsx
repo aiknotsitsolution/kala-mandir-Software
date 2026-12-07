@@ -9,7 +9,7 @@ const { mockData, mockClasses, mockOnOpenChange } = vi.hoisted(() => ({
     mockOnOpenChange: vi.fn(),
 }));
 
-vi.mock("@/auth/AuthProvider", () => ({
+vi.mock("@/auth/hooks", () => ({
     useData: () => mockData,
 }));
 

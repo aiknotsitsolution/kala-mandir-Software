@@ -5,7 +5,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { PageHeader } from "@/components/shared/PageHeader";
 import { EmptyState, ErrorState, TableSkeleton } from "@/components/shared/States";
 import { PaymentBadge } from "@/components/shared/StatusBadge";
-import { useData } from "@/auth/AuthProvider";
+import { useData } from "@/auth/hooks";
 import { useAsync } from "@/hooks";
 import { formatDate, formatINR, PAYMENT_METHOD_LABELS } from "@/lib/format";
 import { Settle, SectionHeading } from "./PaperBits";

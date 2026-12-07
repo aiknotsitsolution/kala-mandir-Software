@@ -12,7 +12,7 @@ const { mockData, mockRole } = vi.hoisted(() => ({
     mockRole: { current: "owner" },
 }));
 
-vi.mock("@/auth/AuthProvider", () => ({
+vi.mock("@/auth/hooks", () => ({
     useAuth: () => ({ session: { profile: { id: "staff", role: mockRole.current } } }),
     useData: () => mockData,
 }));

@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { useData } from "@/auth/AuthProvider";
+import { useData } from "@/auth/hooks";
 import { useAsync, useSubmitGuard } from "@/hooks";
 import { format12h } from "@/lib/format";
 

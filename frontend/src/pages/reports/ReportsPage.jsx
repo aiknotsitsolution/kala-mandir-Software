@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, } from "@/components/ui/table";
 import { CARD_BASE, CardArrow, CountUp, GoldCorner } from "../dashboard/DashboardCards";
-import { useData } from "@/auth/AuthProvider";
+import { useData } from "@/auth/hooks";
 import { useAsync } from "@/hooks";
 import { addDays, endOfDayInTz, startOfDayInTz, ymdInTz } from "@/lib/datetime";
 import { downloadCsv, toCsv } from "@/lib/csv";

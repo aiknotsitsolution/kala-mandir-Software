@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { NotificationBellPanel } from "@/components/shared/NotificationBellPanel";
 import { SmartImage } from "@/components/shared/SmartImage";
 import { StatusBadge } from "@/components/shared/StatusBadge";
-import { useAuth, useData } from "@/auth/AuthProvider";
+import { useAuth, useData } from "@/auth/hooks";
 import { useAsync } from "@/hooks";
 import { STATUS_LABELS } from "@/lib/format";
 import { cn } from "@/lib/utils";

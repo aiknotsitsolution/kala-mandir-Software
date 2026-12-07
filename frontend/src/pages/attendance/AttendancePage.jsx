@@ -37,7 +37,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SmartImage } from "@/components/shared/SmartImage";
 import { EmptyState, ErrorState, Skeleton } from "@/components/shared/States";
-import { useAuth, useData } from "@/auth/AuthProvider";
+import { useAuth, useData } from "@/auth/hooks";
 import { useAsync, useDebounced } from "@/hooks";
 import { subscribeLiveNotification } from "@/lib/liveBus";
 import { downloadCsv, toCsv } from "@/lib/csv";

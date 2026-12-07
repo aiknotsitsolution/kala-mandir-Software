@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
-import { useData } from "@/auth/AuthProvider";
+import { useData } from "@/auth/hooks";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAsync } from "@/hooks";

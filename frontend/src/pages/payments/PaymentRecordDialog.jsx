@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { useData } from "@/auth/AuthProvider";
+import { useData } from "@/auth/hooks";
 import { useSubmitGuard } from "@/hooks";
 import { PAYMENT_METHOD_LABELS } from "@/lib/format";
 import { ymdInTz } from "@/lib/datetime";

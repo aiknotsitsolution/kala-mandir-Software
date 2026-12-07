@@ -12,7 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, } from "@/components/ui/table";
-import { useAuth, useData } from "@/auth/AuthProvider";
+import { useAuth, useData } from "@/auth/hooks";
 import { useAsync } from "@/hooks";
 import { durationLabel, formatDateTime, formatDate, formatINR, PAYMENT_METHOD_LABELS, timeSlotLabel, titleCase, } from "@/lib/format";
 import { effectiveStatus as deriveEffectiveStatus } from "@/lib/membership";

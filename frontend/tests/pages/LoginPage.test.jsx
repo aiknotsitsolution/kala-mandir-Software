@@ -12,7 +12,7 @@ const authMocks = vi.hoisted(() => ({
     resetPasswordWithOtp: vi.fn(),
 }));
 
-vi.mock("@/auth/AuthProvider", () => ({
+vi.mock("@/auth/hooks", () => ({
     useAuth: authMocks.useAuth,
 }));
 

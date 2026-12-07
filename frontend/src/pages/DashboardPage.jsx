@@ -6,7 +6,7 @@ import { ArrowRightIcon, BanknoteIcon, CalendarClockIcon, CameraIcon, IndianRupe
 import { EmptyState, ErrorState, Skeleton } from "@/components/shared/States";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { SmartImage } from "@/components/shared/SmartImage";
-import { useAuth, useData } from "@/auth/AuthProvider";
+import { useAuth, useData } from "@/auth/hooks";
 import { useAsync } from "@/hooks";
 import { formatINR, formatDate, formatDateTime, formatTime, relativeTime } from "@/lib/format";
 import { endOfDayInTz, startOfDayInTz, ymdInTz } from "@/lib/datetime";

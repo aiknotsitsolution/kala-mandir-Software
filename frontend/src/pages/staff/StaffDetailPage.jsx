@@ -8,7 +8,7 @@ import { SmartImage } from "@/components/shared/SmartImage";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { useAuth, useData } from "@/auth/AuthProvider";
+import { useAuth, useData } from "@/auth/hooks";
 import { useAsync } from "@/hooks";
 import { format12h, formatDate } from "@/lib/format";
 import { can, ROLE_LABELS } from "@/lib/permissions";

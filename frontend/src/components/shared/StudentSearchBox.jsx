@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Loader2Icon, PhoneIcon, SearchIcon, UserRoundIcon } from "lucide-react";
-import { useAuth } from "@/auth/AuthProvider";
+import { useAuth } from "@/auth/hooks";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { SmartImage } from "@/components/shared/SmartImage";

@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useAuth, useData } from "@/auth/AuthProvider";
+import { useAuth, useData } from "@/auth/hooks";
 import { useAsync, useDebounced } from "@/hooks";
 import { downloadCsv, toCsv } from "@/lib/csv";
 import { formatDate, formatINR, formatNumberIN, PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS, } from "@/lib/format";

@@ -3,9 +3,9 @@ import { NavLink, useLocation } from "react-router-dom";
 import { motion } from "motion/react";
 import { BarChart3Icon, Building2Icon, CalendarCheckIcon, CalendarDaysIcon, CreditCardIcon, LayoutDashboardIcon, Music2Icon, PanelLeftCloseIcon, PanelLeftOpenIcon, SettingsIcon, TagsIcon, UsersIcon, UserSquare2Icon, XIcon, } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useAuth } from "@/auth/AuthProvider";
+import { useAuth } from "@/auth/hooks";
 import { can } from "@/lib/permissions";
-export const NAV_ITEMS = [
+const NAV_ITEMS = [
     { to: "/", label: "Dashboard", icon: LayoutDashboardIcon, end: true },
     { to: "/members", label: "Students", icon: UsersIcon, capability: "members.view" },
     { to: "/attendance", label: "Attendance", icon: CalendarCheckIcon, capability: "attendance.view", activeWhen: ["/attendance", "/attendance/history"] },

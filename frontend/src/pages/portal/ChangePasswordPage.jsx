@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { useData } from "@/auth/AuthProvider";
+import { useData } from "@/auth/hooks";
 import { ApiError } from "@/data/api/client";
 import { Settle, Stamp } from "./PaperBits";
 const passwordChangeSchema = z

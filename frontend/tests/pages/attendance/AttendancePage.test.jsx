@@ -24,7 +24,7 @@ vi.mock("@/pages/attendance/CameraScanner", () => ({
         : null,
 }));
 
-vi.mock("@/auth/AuthProvider", () => ({
+vi.mock("@/auth/hooks", () => ({
     useAuth: () => ({ session: { profile: { id: "owner", role: "owner" } } }),
     useData: () => mockData,
 }));

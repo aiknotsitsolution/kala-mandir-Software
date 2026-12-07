@@ -13,9 +13,13 @@ services:
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
       - key: NODE_VERSION
         value: "20"
       - key: NODE_ENV
         value: production
       - key: CLIENT_ORIGIN
-        value: http://localhost:5173
+        value: https://kala-mandir-software-mu.vercel.app

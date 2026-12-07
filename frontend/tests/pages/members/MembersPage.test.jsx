@@ -9,7 +9,7 @@ import { store } from "@/store";
 
 const { mockData, mockRole } = vi.hoisted(() => ({ mockData: {}, mockRole: { value: "owner" } }));
 
-vi.mock("@/auth/AuthProvider", () => ({
+vi.mock("@/auth/hooks", () => ({
     useAuth: () => ({ session: { profile: { id: "staff", role: mockRole.value } } }),
     useData: () => mockData,
 }));

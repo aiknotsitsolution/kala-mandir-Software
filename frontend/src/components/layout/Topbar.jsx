@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, } from "@/components/ui/dropdown-menu";
-import { useAuth } from "@/auth/AuthProvider";
+import { useAuth } from "@/auth/hooks";
 import { useAsync } from "@/hooks";
 import { NotificationBellPanel } from "@/components/shared/NotificationBellPanel";
 import { StudentSearchBox } from "@/components/shared/StudentSearchBox";

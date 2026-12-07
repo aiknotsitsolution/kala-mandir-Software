@@ -1,7 +1,8 @@
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
-import { AuthProvider, RequireAuth, useAuth } from "@/auth/AuthProvider";
+import { AuthProvider, RequireAuth } from "@/auth/AuthProvider";
+import { useAuth } from "@/auth/hooks";
 import { AppShell } from "@/components/layout/AppShell";
 const lazyPage = (load, name) => lazy(() => load().then((module) => ({ default: module[name] })));
 const LoginPage = lazyPage(() => import("@/pages/LoginPage"), "LoginPage");

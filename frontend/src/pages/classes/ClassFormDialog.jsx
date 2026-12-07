@@ -13,7 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/shared/States";
 import { useAsync, useSubmitGuard } from "@/hooks";
 import { classFormSchema } from "@/lib/validation";
-import { useData } from "@/auth/AuthProvider";
+import { useData } from "@/auth/hooks";
 /** Sentinel used because a Radix Select item cannot carry an empty value. */
 const NO_TRAINER = "__none__";
 const EMPTY_VALUES = {

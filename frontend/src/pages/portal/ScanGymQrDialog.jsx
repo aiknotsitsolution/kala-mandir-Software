@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CameraScanner } from "@/pages/attendance/CameraScanner";
-import { useData } from "@/auth/AuthProvider";
+import { useData } from "@/auth/hooks";
 import { useAsync } from "@/hooks";
 import { getCurrentCoords } from "@/lib/geo";
 import { parseQrPayload } from "@/lib/qr";

@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { CameraIcon, Loader2Icon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import { SmartImage } from "@/components/shared/SmartImage";
-import { useData } from "@/auth/AuthProvider";
+import { useData } from "@/auth/hooks";
 import { fileToCompressedDataUrl } from "@/lib/image";
 
 /**

@@ -2,7 +2,7 @@
  * Centralised, typed access to public runtime configuration.
  * Values are baked in at build time by Vite (all VITE_* variables are PUBLIC).
  */
-const rawApiUrl = import.meta.env.VITE_API_URL || 'https://kalamandir-dance-institute.vercel.app/api';
+const rawApiUrl = import.meta.env.VITE_API_URL || 'https://kala-mandir-software-api.onrender.com/api';
 const rawTimezone = import.meta.env.VITE_GYM_TIMEZONE || 'Asia/Kolkata';
 const rawGymName = import.meta.env.VITE_GYM_NAME || 'Kalamandir Dance Institute';
 /** Accepts only absolute http(s) URLs; trailing slashes are trimmed. */
@@ -28,7 +28,7 @@ function normalizeApiUrl(value)
  * Deployed API fallback — baked in so a production build works even when the
  * host has no environment configuration. `VITE_API_URL` always wins when set.
  */
-const PRODUCTION_API_URL = "https://gym-management-software-api.vercel.app/api";
+const PRODUCTION_API_URL = "https://kala-mandir-software-api.onrender.com/api";
 export const apiUrl = normalizeApiUrl(rawApiUrl) ?? (import.meta.env.PROD ? normalizeApiUrl(PRODUCTION_API_URL) : null);
 export const hasApiConfig = apiUrl !== null;
 export const isDemoMode = false;

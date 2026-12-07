@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { SmartImage } from "@/components/shared/SmartImage";
 import { ErrorState, Skeleton } from "@/components/shared/States";
-import { useAuth, useData } from "@/auth/AuthProvider";
+import { useAuth, useData } from "@/auth/hooks";
 import { useAsync } from "@/hooks";
 import { durationLabel, formatDate, formatINR, STATUS_LABELS, timeSlotLabel, titleCase } from "@/lib/format";
 import { cn } from "@/lib/utils";

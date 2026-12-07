@@ -13,7 +13,7 @@ import { plansFiltersReset } from "@/store/plansSlice";
    against realistic data. */
 const { mockData } = vi.hoisted(() => ({ mockData: {} }));
 
-vi.mock("@/auth/AuthProvider", () => ({
+vi.mock("@/auth/hooks", () => ({
     useAuth: () => ({ session: { profile: { id: "u1", role: "owner", fullName: "Owner" } }, user: { id: "u1" } }),
     useData: () => mockData,
 }));

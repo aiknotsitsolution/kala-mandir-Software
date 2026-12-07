@@ -14,7 +14,7 @@ import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { PhotoPicker } from "@/components/shared/PhotoPicker";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
-import { useData } from "@/auth/AuthProvider";
+import { useData } from "@/auth/hooks";
 import { useAsync, useSubmitGuard } from "@/hooks";
 import { toDateOnly } from "@/lib/datetime";
 import { durationLabel, formatINR, PAYMENT_METHOD_LABELS, timeSlotLabel } from "@/lib/format";
