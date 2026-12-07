@@ -644,19 +644,27 @@ export function AttendancePage() {
         if (!slotId) return;
         setWalkInSavingId(memberId);
         try {
-            const result = await data.markClassAttendance({ slotId, date: markDate, memberId, method: "class" });
-            if (result.status === "ok") {
+            const result = await data.markRosterAttendance({
+                slotId,
+                date: markDate,
+                marks: [{ memberId, status }],
+            });
+            const outcome = result.results?.find((row) => row.memberId === memberId);
+            if (result.status === "ok" && outcome?.status === "ok") {
                 toast.success(`Marked ${status}`);
                 roster.reload();
+                summary.reload();
             }
             else {
-                toast.error(result.message ?? "Could not mark attendance.");
+                toast.error(outcome?.message ?? result.message ?? "Could not mark attendance.");
             }
         }
         catch (error) {
             toast.error(error instanceof Error ? error.message : "Unable to mark attendance.");
         }
-        setWalkInSavingId(null);
+        finally {
+            setWalkInSavingId(null);
+        }
     };
 
     const changeMemberSlot = async (memberId, slotId) => {
@@ -1273,11 +1281,11 @@ export function AttendancePage() {
                       </div>
                     </div>
                     {walkInSavingId === m.id ? <Loader2Icon className="size-4 animate-spin text-muted-foreground"/> : (<div className="flex items-center gap-1.5">
-                        <Button size="sm" variant="outline" className="h-8 gap-1 rounded-full px-2 text-xs text-success hover:border-success hover:bg-success/10 transition-colors sm:h-9 sm:gap-1.5 sm:px-2.5 sm:font-bold sm:text-[13px]" onClick={() => markWalkIn(m.id, "present")}>
+                        <Button size="sm" variant="outline" aria-label={`Mark ${m.fullName} present`} className="h-8 gap-1 rounded-full px-2 text-xs text-success hover:border-success hover:bg-success/10 transition-colors sm:h-9 sm:gap-1.5 sm:px-2.5 sm:font-bold sm:text-[13px]" onClick={() => markWalkIn(m.id, "present")}>
                           <span className="inline-flex size-3.5 shrink-0 items-center justify-center rounded-full border-2 border-success/40 transition-colors group-hover:border-success sm:size-4"/>
                           P
                         </Button>
-                        <Button size="sm" variant="outline" className="h-8 gap-1 rounded-full px-2 text-xs text-destructive hover:border-destructive hover:bg-destructive/10 transition-colors sm:h-9 sm:gap-1.5 sm:px-2.5 sm:font-bold sm:text-[13px]" onClick={() => markWalkIn(m.id, "absent")}>
+                        <Button size="sm" variant="outline" aria-label={`Mark ${m.fullName} absent`} className="h-8 gap-1 rounded-full px-2 text-xs text-destructive hover:border-destructive hover:bg-destructive/10 transition-colors sm:h-9 sm:gap-1.5 sm:px-2.5 sm:font-bold sm:text-[13px]" onClick={() => markWalkIn(m.id, "absent")}>
                           <span className="inline-flex size-3.5 shrink-0 items-center justify-center rounded-full border-2 border-destructive/40 transition-colors sm:size-4"/>
                           A
                         </Button>

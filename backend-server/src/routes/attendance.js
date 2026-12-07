@@ -394,7 +394,10 @@ router.get(
     const [attendedCounts, lastPayments] = await Promise.all([
       currentIds.length
         ? AttendanceRecord.aggregate([
-            { $match: { membershipId: { $in: currentIds }, quotaCounted: true } },
+            { $match: {
+              membershipId: { $in: currentIds },
+              $or: [{ quotaCounted: true }, { attendanceStatus: "absent" }],
+            } },
             { $group: { _id: "$membershipId", attended: { $sum: 1 } } },
           ])
         : Promise.resolve([]),
@@ -790,7 +793,10 @@ router.get(
     const [attendedCounts, lastPayments] = await Promise.all([
       validMembershipIds.length
         ? AttendanceRecord.aggregate([
-            { $match: { membershipId: { $in: validMembershipIds }, quotaCounted: true } },
+            { $match: {
+              membershipId: { $in: validMembershipIds },
+              $or: [{ quotaCounted: true }, { attendanceStatus: "absent" }],
+            } },
             { $group: { _id: "$membershipId", attended: { $sum: 1 } } },
           ])
         : Promise.resolve([]),

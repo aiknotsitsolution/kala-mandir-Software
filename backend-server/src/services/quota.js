@@ -23,7 +23,12 @@ import { ymd } from "../lib/serialize.js";
 /** Count of quota-counting attendance rows for a membership. */
 export async function countQuotaAttendance(membershipId, session = null) {
   if (!membershipId) return 0;
-  return AttendanceRecord.countDocuments({ membershipId, quotaCounted: true })
+  // $or preserves backwards compatibility with older absent records that
+  // were stored with quotaCounted=false before absent marks were quota-counting.
+  return AttendanceRecord.countDocuments({
+    membershipId,
+    $or: [{ quotaCounted: true }, { attendanceStatus: "absent" }],
+  })
     .session(session);
 }
 

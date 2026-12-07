@@ -603,7 +603,7 @@ for (const slot of slots) {
                 scannerId: slot.instructorId ?? frontdeskId,
                 classSlotId: slot._id,
                 sessionDate: parseDateOnly(dayKey),
-                quotaCounted: status !== "absent",
+                quotaCounted: status !== "holiday",
                 demo: false,
                 attendanceStatus: status,
                 dedupeKey,

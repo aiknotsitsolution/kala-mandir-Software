@@ -66,11 +66,20 @@ describe("AttendancePage tabs and data loading", () => {
                 { id: "m2", fullName: "Riya Shah", status: "active" },
                 { id: "m3", fullName: "Inactive Student", status: "inactive" },
             ]),
+            listMembers: vi.fn(async () => ({ items: [] })),
             listAttendance: vi.fn(async () => ({
                 items: [{ id: "a1", memberId: "m1", attendanceStatus: "present" }],
                 total: 1,
                 page: 1,
                 pageSize: 100,
+            })),
+            markRosterAttendance: vi.fn(async ({ marks }) => ({
+                status: "ok",
+                results: marks.map((mark) => ({
+                    memberId: mark.memberId,
+                    status: "ok",
+                    attendanceStatus: mark.status,
+                })),
             })),
             getClassRoster: vi.fn(async () => ({
                 students: [
@@ -78,7 +87,6 @@ describe("AttendancePage tabs and data loading", () => {
                     { memberId: "m2", fullName: "Riya Shah", enrolled: false, trainerName: "Neha Shah", attendanceStatus: "absent" },
                 ],
             })),
-            markRosterAttendance: vi.fn(async () => ({ status: "ok", marked: 1 })),
         });
     });
 
@@ -126,6 +134,34 @@ describe("AttendancePage tabs and data loading", () => {
             expect(screen.getByRole("button", { name: "Remove attendance for Riya Shah" })).toBeInTheDocument();
         });
         expect(screen.getAllByRole("button", { name: "Edit attendance for Riya Shah" })).toHaveLength(1);
+    });
+
+    it("saves an absent status for a walk-in student in the selected class", async () => {
+        const user = userEvent.setup();
+        mockData.getClassRoster = vi.fn(async () => ({
+            students: [{
+                memberId: "m1",
+                fullName: "Asha Kapoor",
+                enrolled: true,
+                enrolledSlotIds: ["slot1"],
+                attendanceStatus: null,
+            }],
+        }));
+        mockData.listMembers = vi.fn(async () => ({
+            items: [{ id: "walkin-1", fullName: "Walk-in Student", status: "active" }],
+        }));
+        renderPage("/attendance?tab=mark");
+
+        expect(await screen.findByText("Asha Kapoor")).toBeInTheDocument();
+        await user.type(screen.getAllByRole("textbox", { name: "Search student" })[0], "Walk-in");
+        await user.click(await screen.findByRole("button", { name: "Mark Walk-in Student absent" }));
+
+        await waitFor(() => {
+            expect(mockData.markRosterAttendance).toHaveBeenCalledWith(expect.objectContaining({
+                slotId: expect.stringMatching(/^slot[12]$/),
+                marks: [{ memberId: "walkin-1", status: "absent" }],
+            }));
+        });
     });
 
     it("marks the selected class slot for a student enrolled in two classes", async () => {

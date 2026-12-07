@@ -37,8 +37,8 @@ const AttendanceRecordSchema = new Schema(
     demo: { type: Boolean, default: false },
     /**
      * Class-roster marking status for a slot/class session.
-     *   "present" | "late" | "leave" → quotaCounted true (deducts 1)
-     *   "absent" | "holiday"          → quotaCounted false
+     *   "present" | "late" | "absent" | "leave" → quotaCounted true (deducts 1)
+     *   "holiday"                               → quotaCounted false
      *   null                → legacy gym visit / scan (no class status)
      */
     attendanceStatus: {

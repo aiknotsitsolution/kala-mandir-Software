@@ -52,6 +52,12 @@ export const CLASS_REJECTIONS = {
 
 const BASE_REASONS = Object.keys(CLASS_REJECTIONS);
 
+/** Whether a roster status consumes one class from the paid quota. */
+export function rosterStatusCountsQuota(status)
+{
+  return ["present", "late", "absent", "leave"].includes(status);
+}
+
 function memberSummary(member, membership, planDoc, quota)
 {
   return {
@@ -464,8 +470,8 @@ export async function markDemoAttendance({
  * AttendanceRecord per student for the slot+date so statuses can be corrected
  * freely (present → absent → present) without tripping the duplicate guard.
  *
- * Quota rules: present, late, and leave each deduct 1 from the paid quota;
- * absent and holiday record the row but never count. Exhausted/expired quotas still record.
+ * Quota rules: present, late, absent, and leave each deduct 1 from the paid
+ * quota; holiday records the row but never counts. Exhausted/expired quotas still record.
  *
  * @param {object} params
  * @param {string} params.gymId
@@ -593,7 +599,7 @@ export async function markRosterAttendance({
         };
       }
 
-      if (!membership && status !== "absent" && status !== "holiday")
+      if (!membership && status !== "holiday")
       {
         return {
           memberId: String(member._id),
@@ -604,8 +610,8 @@ export async function markRosterAttendance({
         };
       }
 
-      // Present, late, and leave count against quota; absent and holiday do not.
-      const quotaCounted = status !== "absent" && status !== "holiday";
+      // All marked attendance except holiday consumes one paid class.
+      const quotaCounted = rosterStatusCountsQuota(status);
       if (
         membership &&
         quotaCounted &&

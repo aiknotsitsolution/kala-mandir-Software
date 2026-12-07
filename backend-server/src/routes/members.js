@@ -271,7 +271,10 @@ async function attachQuotaToRows(rows, ctx)
   const [counts, payments] = await Promise.all([
     ids.length
       ? AttendanceRecord.aggregate([
-        { $match: { membershipId: { $in: ids.map((v) => new Types.ObjectId(v)) }, quotaCounted: true } },
+        { $match: {
+          membershipId: { $in: ids.map((v) => new Types.ObjectId(v)) },
+          $or: [{ quotaCounted: true }, { attendanceStatus: "absent" }],
+        } },
         { $group: { _id: "$membershipId", attended: { $sum: 1 } } },
       ])
       : Promise.resolve([]),
