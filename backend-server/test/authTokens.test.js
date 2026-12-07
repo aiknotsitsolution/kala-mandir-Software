@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken";
 import { Types } from "mongoose";
 import config from "../src/config.js";
 import { requireAuth, signAccessToken } from "../src/middleware/auth.js";
+import { refreshCookieOptions } from "../src/routes/auth.js";
 
 test("access tokens are short-lived and scoped to the app issuer and audience", () => {
   const user = {
@@ -51,4 +52,15 @@ test("the bearer middleware rejects refresh-purpose tokens", async () => {
   );
 
   assert.equal(middlewareError?.status, 401);
+});
+
+test("production refresh cookies support partitioned cross-site storage", () => {
+  assert.deepEqual(refreshCookieOptions(true), {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+    partitioned: true,
+    path: "/api/auth",
+    maxAge: config.refreshTokenTtlMs,
+  });
 });

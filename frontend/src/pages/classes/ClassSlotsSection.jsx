@@ -22,14 +22,13 @@ import { AddSlotDialog } from "../manage/AddSlotDialog";
 
 /** Weekday → short chip label (indexed by JS weekday: 0 = Sunday). */
 const DAY_CHIPS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const PAGE_SIZE = 5;
+const PAGE_SIZE = 10;
 /** Daily time slot key ("HH:mm-HH:mm") — ties a batch to a Manage Institute slot. */
 const slotKey = (start, end) => `${start}-${end}`;
 const EMPTY_SLOT = {
     slotKey: "",
     // Every day by default — untick the days this batch does NOT run on.
     weekdays: [0, 1, 2, 3, 4, 5, 6],
-    capacity: "",
     classTag: "",
     instructorId: "",
     isActive: true,
@@ -37,7 +36,7 @@ const EMPTY_SLOT = {
 /* ------------------------------------------------------------------ */
 /*  Create / edit a recurring class slot                                */
 /*  Time comes from the studio's daily slots (Manage Institute) — the  */
-/*  form only picks WHICH slot, plus days / seats / instructor.        */
+/*  form only picks WHICH slot, plus days / class tag / instructor.    */
 /* ------------------------------------------------------------------ */
 export function SlotFormDialog({ open, onOpenChange, slot, onSave, canAddDailySlot }) {
     const data = useData();
@@ -62,7 +61,6 @@ export function SlotFormDialog({ open, onOpenChange, slot, onSave, canAddDailySl
             setValues({
                 slotKey: slot.startTime && slot.endTime ? slotKey(slot.startTime, slot.endTime) : "",
                 weekdays: slot.weekdays ?? [],
-                capacity: slot.capacity ?? "",
                 classTag: slot.classTag ?? "",
                 instructorId: slot.instructorId ?? "",
                 isActive: slot.isActive !== false,
@@ -105,7 +103,6 @@ export function SlotFormDialog({ open, onOpenChange, slot, onSave, canAddDailySl
                     weekdays: [...values.weekdays].sort(),
                     startTime: selected.start,
                     endTime: selected.end,
-                    capacity: values.capacity === "" ? null : Number(values.capacity),
                     instructorId: values.instructorId || null,
                     isActive: values.isActive,
                 });
@@ -176,21 +173,15 @@ export function SlotFormDialog({ open, onOpenChange, slot, onSave, canAddDailySl
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="slot-cap">Seat capacity (blank = unlimited)</Label>
-              <Input id="slot-cap" type="number" min="1" placeholder="Unlimited" value={values.capacity} onChange={(e) => set({ capacity: e.target.value })}/>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Instructor</Label>
-              <Select value={values.instructorId || "__none__"} onValueChange={(v) => set({ instructorId: v === "__none__" ? "" : v })}>
-                <SelectTrigger className="w-full"><SelectValue placeholder="No instructor"/></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">No instructor</SelectItem>
-                  {trainers.map((t) => (<SelectItem key={t.id} value={t.id}>{t.fullName}</SelectItem>))}
-                </SelectContent>
-              </Select>
-            </div>
+          <div className="space-y-1.5">
+            <Label>Instructor</Label>
+            <Select value={values.instructorId || "__none__"} onValueChange={(v) => set({ instructorId: v === "__none__" ? "" : v })}>
+              <SelectTrigger className="w-full"><SelectValue placeholder="No instructor"/></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">No instructor</SelectItem>
+                {trainers.map((t) => (<SelectItem key={t.id} value={t.id}>{t.fullName}</SelectItem>))}
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="grid grid-cols-2 gap-3">

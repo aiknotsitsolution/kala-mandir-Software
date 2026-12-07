@@ -23,11 +23,12 @@ import {
 
 const router = Router();
 
-function refreshCookieOptions() {
+export function refreshCookieOptions(isProduction = config.env === "production") {
   return {
     httpOnly: true,
-    secure: config.env === "production",
-    sameSite: config.env === "production" ? "none" : "lax",
+    secure: isProduction,
+    sameSite: isProduction ? "none" : "lax",
+    partitioned: isProduction,
     path: "/api/auth",
     maxAge: config.refreshTokenTtlMs,
   };
