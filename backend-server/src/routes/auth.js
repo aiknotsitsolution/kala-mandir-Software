@@ -307,21 +307,25 @@ router.post(
     const authenticatedUser = { ...user, lastLoginAt };
     await revokeRefreshToken(readCookie(req, config.refreshCookieName));
     const accessToken = await createAuthSession(authenticatedUser, res);
-    try {
-      const { email: notificationEmail } = await getAccountEmail(authenticatedUser);
-      if (notificationEmail) {
-        await sendEmail({
-          to: notificationEmail,
-          ...renderLoginNotificationEmail({
-            name: authenticatedUser.fullName,
-            signedInAt: lastLoginAt,
-          }),
-        });
-      }
-    } catch (error) {
-      console.error("Successful-login email could not be sent:", error);
-    }
     res.json({ accessToken, user: toPublicUser(authenticatedUser) });
+    // Send the sign-in notification after responding; a slow SMTP server must
+    // never delay or fail the login itself.
+    void (async () => {
+      try {
+        const { email: notificationEmail } = await getAccountEmail(authenticatedUser);
+        if (notificationEmail) {
+          await sendEmail({
+            to: notificationEmail,
+            ...renderLoginNotificationEmail({
+              name: authenticatedUser.fullName,
+              signedInAt: lastLoginAt,
+            }),
+          });
+        }
+      } catch (error) {
+        console.error("Successful-login email could not be sent:", error);
+      }
+    })();
   }),
 );
 

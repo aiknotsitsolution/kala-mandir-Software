@@ -119,6 +119,10 @@ function getTransporter() {
       port,
       secure: port === 465,
       auth: { user, pass },
+      // Never let a misconfigured/unreachable SMTP host hang a request.
+      connectionTimeout: 5000,
+      greetingTimeout: 5000,
+      socketTimeout: 10000,
     });
   }
   return transporter;
