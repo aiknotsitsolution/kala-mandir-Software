@@ -88,9 +88,11 @@ describe("PlansPage — plan data", () => {
         expect(await screen.findByRole("heading", { name: "3 Days a Week" })).toBeInTheDocument();
         expect(screen.getByRole("heading", { name: "5 Days a Week" })).toBeInTheDocument();
         expect(screen.getByRole("heading", { name: "6 Days a Week" })).toBeInTheDocument();
+        expect(screen.getByRole("heading", { name: "3 Days a Week" })).toHaveClass("text-card-foreground");
 
         // Fees (INR) + monthly period.
         expect(screen.getByText("₹1,500")).toBeInTheDocument();
+        expect(screen.getByText("₹1,500")).toHaveClass("text-card-foreground");
         expect(screen.getByText("₹2,000")).toBeInTheDocument();
         expect(screen.getByText("₹2,300")).toBeInTheDocument();
         expect(screen.getAllByText("/ month")).toHaveLength(3);

@@ -111,13 +111,15 @@ export class ApiDataService {
     async decorateMember(row) {
         const [settings, tz] = await Promise.all([this.settings(), this.tz()]);
         const membership = await this.decorateMembership(row.membership ?? null);
+        const now = new Date();
         return {
             ...row,
             membership,
-            effectiveStatus: row.effectiveStatus ?? effectiveStatus(membership, row.status, new Date(), settings.expiringSoonDays, tz),
+            membershipStatus: row.membershipStatus ?? effectiveStatus(membership, "active", now, settings.expiringSoonDays, tz),
+            effectiveStatus: row.effectiveStatus ?? effectiveStatus(membership, row.status, now, settings.expiringSoonDays, tz),
             planName: row.planName ?? membership?.planName ?? null,
             endDate: row.endDate ?? membership?.endDate ?? null,
-            daysRemaining: row.daysRemaining ?? daysRemaining(membership, new Date(), tz),
+            daysRemaining: row.daysRemaining ?? daysRemaining(membership, now, tz),
         };
     }
     async decorateMembers(rows) {

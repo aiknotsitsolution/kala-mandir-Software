@@ -12,6 +12,7 @@ import { signAccessToken, requireAuth } from "../middleware/auth.js";
 import { parseBody } from "../middleware/validate.js";
 import { asyncHandler, badRequest, forbidden, unauthorized } from "../lib/errors.js";
 import { toPublicUser } from "../lib/serialize.js";
+import { renderLoginNotificationEmail, sendEmail } from "../services/email.js";
 import {
   consumePasswordResetGrant,
   consumePasswordSetupToken,
@@ -306,6 +307,20 @@ router.post(
     const authenticatedUser = { ...user, lastLoginAt };
     await revokeRefreshToken(readCookie(req, config.refreshCookieName));
     const accessToken = await createAuthSession(authenticatedUser, res);
+    try {
+      const { email: notificationEmail } = await getAccountEmail(authenticatedUser);
+      if (notificationEmail) {
+        await sendEmail({
+          to: notificationEmail,
+          ...renderLoginNotificationEmail({
+            name: authenticatedUser.fullName,
+            signedInAt: lastLoginAt,
+          }),
+        });
+      }
+    } catch (error) {
+      console.error("Successful-login email could not be sent:", error);
+    }
     res.json({ accessToken, user: toPublicUser(authenticatedUser) });
   }),
 );

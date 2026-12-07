@@ -84,6 +84,26 @@ export function renderBrandedEmail({
   return { text, html };
 }
 
+export function renderLoginNotificationEmail({ name, signedInAt }) {
+  const formattedSignedInAt = new Intl.DateTimeFormat("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Kolkata",
+  }).format(signedInAt);
+  return {
+    subject: "New sign-in to your Kala Mandir account",
+    ...renderBrandedEmail({
+      preheader: "A successful sign-in was detected on your account.",
+      eyebrow: "Account security",
+      title: "New sign-in",
+      greeting: name,
+      message: "Your Kala Mandir account was just signed in.",
+      details: [{ label: "Date and time (IST)", value: formattedSignedInAt }],
+      note: "If you do not recognize this sign-in, reset your password and contact the institute.",
+    }),
+  };
+}
+
 function getTransporter() {
   const host = process.env.EMAIL_HOST;
   const port = Number(process.env.EMAIL_PORT);

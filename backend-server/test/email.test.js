@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { renderBrandedEmail } from "../src/services/email.js";
+import { renderBrandedEmail, renderLoginNotificationEmail } from "../src/services/email.js";
 import { issueEmailOtp } from "../src/services/authChallenges.js";
 
 test("renders a branded OTP email in HTML and plain text", () => {
@@ -36,6 +36,19 @@ test("escapes dynamic details and formats a secure action link", () => {
   assert.match(message.html, /&lt;b&gt;123&lt;\/b&gt;/);
   assert.match(message.html, /href="https:\/\/example\.test\/set-password\?a=1&amp;b=2"/);
   assert.match(message.text, /Student ID: <b>123<\/b>/);
+});
+
+test("renders a login notification for the user who signed in", () => {
+  const message = renderLoginNotificationEmail({
+    name: "Asha Kapoor",
+    signedInAt: new Date("2026-12-07T04:30:00.000Z"),
+  });
+
+  assert.equal(message.subject, "New sign-in to your Kala Mandir account");
+  assert.match(message.text, /Hello Asha Kapoor/);
+  assert.match(message.text, /Your Kala Mandir account was just signed in/);
+  assert.match(message.text, /Date and time \(IST\):/);
+  assert.match(message.html, /reset your password/);
 });
 
 test("only allows email OTP issuance for password resets", async () => {

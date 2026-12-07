@@ -15,9 +15,9 @@ vi.mock("@/auth/AuthProvider", () => ({
 }));
 
 const members = [
-    { id: "m1", fullName: "Asha Kapoor", status: "active", effectiveStatus: "active" },
-    { id: "m2", fullName: "Riya Shah", status: "active", effectiveStatus: "expired" },
-    { id: "m3", fullName: "Inactive Student", status: "inactive", effectiveStatus: "inactive", membership: { status: "active" } },
+    { id: "m1", fullName: "Asha Kapoor", status: "active", effectiveStatus: "active", membershipStatus: "active" },
+    { id: "m2", fullName: "Riya Shah", status: "active", effectiveStatus: "expired", membershipStatus: "expired", quota: { quota: 12, attended: 10, remaining: 2, exceeded: 0, status: "warning" } },
+    { id: "m3", fullName: "Inactive Student", status: "inactive", effectiveStatus: "inactive", membershipStatus: "active", membership: { status: "active" } },
 ];
 const statusCounts = {
     all: 3,
@@ -79,13 +79,40 @@ describe("MembersPage status cards", () => {
         expect(screen.getByRole("combobox", { name: "Filter by status" })).toHaveTextContent("Expired");
     });
 
-    it("shows a deactivated member as inactive despite an active membership", async () => {
+    it("shows account and membership statuses separately", async () => {
         renderPage();
 
         const student = await screen.findByText("Inactive Student");
         const row = student.closest("tr");
 
-        expect(within(row).getAllByText("Inactive")).toHaveLength(2);
+        expect(within(row).getAllByText("Account: Inactive")).toHaveLength(2);
+        expect(within(row).getAllByText("Membership: Active")).toHaveLength(2);
+    });
+
+    it("shows remaining classes for a member whose membership has ended", async () => {
+        renderPage();
+
+        const student = await screen.findByText("Riya Shah");
+        const row = student.closest("tr");
+
+        expect(within(row).getAllByText("Membership: Expired")).toHaveLength(2);
+        expect(within(row).getByText("2 left")).toBeInTheDocument();
+    });
+
+    it("shows expired unused classes as unavailable after the grace period", async () => {
+        mockData.listMembers.mockImplementation(async ({ page, pageSize }) => ({
+            items: [{ ...members[1], quota: { quota: 12, attended: 10, remaining: 0, exceeded: 0, status: "expired" } }],
+            total: 1,
+            page,
+            pageSize,
+            statusCounts,
+        }));
+        renderPage();
+
+        const student = await screen.findByText("Riya Shah");
+        const row = student.closest("tr");
+
+        expect(within(row).getByText("Grace ended")).toBeInTheDocument();
     });
 
     it("shows class capacity and prevents adding a student to a full slot", async () => {

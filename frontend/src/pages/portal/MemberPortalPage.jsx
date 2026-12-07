@@ -99,6 +99,7 @@ export function MemberPortalPage() {
     const todayLabel = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
     const stats = computeVisitStats(attendance.data ?? []);
     const quota = me?.quota ?? null;
+    const unusedQuotaExpired = quota?.status === "expired" && quota.quota != null && quota.attended < quota.quota;
     const handleScanDialogOpenChange = (open) => {
         setScanOpen(open);
         if (!open && pendingGymToken) {
@@ -158,7 +159,9 @@ export function MemberPortalPage() {
             <span>
               {quota.status === "warning" && `Only ${quota.remaining} classes left in your plan.`}
               {quota.status === "critical" && "Only 1 class left in your plan — renew soon."}
-              {quota.status === "expired" && "All your paid classes are used. Renew to book more."}
+              {quota.status === "expired" && (unusedQuotaExpired
+                ? "Unused classes expired 90 days after your membership ended. Renew to book more."
+                : "All your paid classes are used. Renew to book more.")}
               {quota.status === "exceeded" && `You've attended ${quota.exceeded} ${quota.exceeded === 1 ? "class" : "classes"} beyond your plan.`}
             </span>
           </div>

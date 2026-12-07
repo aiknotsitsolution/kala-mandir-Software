@@ -99,7 +99,7 @@ export function PlanCard({ plan, memberCount, canManage, index = 0, onEdit, onTo
           {/* ---- MIDDLE: details ---- */}
           <div className={cn("min-w-0 flex-1", isList && "sm:border-l sm:border-km-gold/20 sm:pl-4")}>
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <h2 className="font-display text-lg leading-tight font-semibold text-km-burgundy sm:text-xl">
+              <h2 className="font-display text-lg leading-tight font-semibold text-card-foreground sm:text-xl">
                 {plan.name}
               </h2>
               {/* Grid shows status here; list has a dedicated right column. */}
@@ -140,7 +140,7 @@ export function PlanCard({ plan, memberCount, canManage, index = 0, onEdit, onTo
             ? "sm:w-32 sm:flex-col sm:items-center sm:justify-center sm:gap-1.5 sm:border-l sm:border-km-gold/20 sm:pl-4"
             : "border-t border-km-gold/20 pt-3 sm:w-auto")}>
             <div className={cn(isList ? "sm:text-center" : "text-left")}>
-              <span className="tabular block font-display text-2xl font-semibold text-km-burgundy sm:text-[1.75rem]">
+              <span className="tabular block font-display text-2xl font-semibold text-card-foreground sm:text-[1.75rem]">
                 {formatINR(plan.price)}
               </span>
               <span className="mt-0.5 block text-[13px] text-muted-foreground">{pricePeriodLabel(plan)}</span>

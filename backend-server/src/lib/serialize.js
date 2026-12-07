@@ -135,9 +135,17 @@ export function toMemberWithMembership(memberDoc, membershipDoc, planDoc, { now 
   const member = toMember(memberDoc);
   if (!member) return null;
   const membership = membershipDoc ? toMembership(membershipDoc, planDoc) : null;
+  const membershipStatus = effectiveStatus(
+    membership ? { startDate: membership.startDate, endDate: membership.endDate, status: membership.status } : null,
+    "active",
+    now,
+    expiringSoonDays,
+    tz,
+  );
   return {
     ...member,
     membership,
+    membershipStatus,
     effectiveStatus: effectiveStatus(
       membership ? { startDate: membership.startDate, endDate: membership.endDate, status: membership.status } : null,
       member.status,
