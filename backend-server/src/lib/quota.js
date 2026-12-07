@@ -102,8 +102,8 @@ export function quotaForPlan(plan) {
   return Number.isFinite(value) && value >= 0 ? value : null;
 }
 
-/** Add unused classes from the previous membership to a renewed quota plan. */
-export function quotaForRenewal(plan, previousQuota) {
+/** Add unused classes only when the renewal explicitly opts in. */
+export function quotaForRenewal(plan, previousQuota, carryForward = false) {
   const planQuota = quotaForPlan(plan);
   if (planQuota == null) {
     return { classQuota: null, carriedClasses: 0 };
@@ -111,7 +111,7 @@ export function quotaForRenewal(plan, previousQuota) {
 
   const remaining = Number(previousQuota?.remaining);
   const carriedClasses =
-    previousQuota?.quota == null || !Number.isFinite(remaining)
+    !carryForward || previousQuota?.quota == null || !Number.isFinite(remaining)
       ? 0
       : Math.max(0, Math.trunc(remaining));
   return {

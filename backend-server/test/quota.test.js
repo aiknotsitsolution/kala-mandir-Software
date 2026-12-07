@@ -25,9 +25,19 @@ test("adds the previous membership's unused classes to a renewed quota", () => {
   const renewed = quotaForRenewal(
     { classQuota: 12 },
     { quota: 12, remaining: 3 },
+    true,
   );
 
   assert.deepEqual(renewed, { classQuota: 15, carriedClasses: 3 });
+});
+
+test("does not automatically carry unused classes into a renewal", () => {
+  const renewed = quotaForRenewal(
+    { classQuota: 12 },
+    { quota: 12, remaining: 3 },
+  );
+
+  assert.deepEqual(renewed, { classQuota: 12, carriedClasses: 0 });
 });
 
 test("does not carry classes when the previous quota is exhausted", () => {

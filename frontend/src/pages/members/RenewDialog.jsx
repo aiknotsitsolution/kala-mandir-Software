@@ -22,6 +22,7 @@ const PAYMENT_METHODS = ["cash", "upi", "card", "bank_transfer", "other"];
 export function RenewDialog({ open, onOpenChange, member, plans, onSave, }) {
     const [submitting, run] = useSubmitGuard();
     const [recordPayment, setRecordPayment] = useState(false);
+    const [carryForwardClasses, setCarryForwardClasses] = useState(false);
     const [paymentMethod, setPaymentMethod] = useState("cash");
     const [paymentAmount, setPaymentAmount] = useState("");
     const [paymentError, setPaymentError] = useState(null);
@@ -39,6 +40,7 @@ export function RenewDialog({ open, onOpenChange, member, plans, onSave, }) {
         if (!open)
             return;
         setRecordPayment(false);
+        setCarryForwardClasses(false);
         setPaymentMethod("cash");
         setPaymentAmount("");
         setPaymentError(null);
@@ -71,6 +73,7 @@ export function RenewDialog({ open, onOpenChange, member, plans, onSave, }) {
                     planId: values.planId,
                     startDate: values.startDate,
                     discount: values.discount,
+                    carryForwardClasses: carryForwardClasses && selectedPlan?.classQuota != null,
                     notes: values.notes?.trim() ? values.notes.trim() : null,
                     source: member.membership ? "renewal" : "new",
                     initialPayment: recordPayment && amount > 0 ? { amount, method: paymentMethod } : null,
@@ -138,6 +141,24 @@ export function RenewDialog({ open, onOpenChange, member, plans, onSave, }) {
                 {formatDate(watchedStart)} → {formatDate(previewEnd)}
               </span>
               {payable !== null ? (<span className="ml-auto font-semibold text-primary">{formatINR(payable)}</span>) : null}
+            </div>) : null}
+
+          {member.membership?.classQuota != null ? (<div className="rounded-lg border border-border/70 bg-card/60 p-3">
+              <label htmlFor="renew-carry-classes" className="flex cursor-pointer items-start gap-2 text-sm">
+                <Checkbox
+                  id="renew-carry-classes"
+                  checked={carryForwardClasses}
+                  disabled={!member.quota?.remaining || selectedPlan?.classQuota == null}
+                  onCheckedChange={(checked) => setCarryForwardClasses(checked === true)}
+                />
+                <span>
+                  Add {member.quota?.remaining ?? 0} remaining {member.quota?.remaining === 1 ? "class" : "classes"} to this renewal
+                </span>
+              </label>
+              <p className="mt-1 pl-6 text-xs text-muted-foreground">
+                Remaining classes are not added automatically. Select this option to carry them forward.
+                {selectedPlan?.classQuota == null ? " The selected plan has no class quota." : ""}
+              </p>
             </div>) : null}
 
           <div className="flex flex-wrap items-center gap-4">

@@ -126,6 +126,7 @@ const renewSchema = z.object({
   planId: z.string().min(1, "Plan is required"),
   startDate: z.string().optional(),
   discount: z.number().min(0).optional(),
+  carryForwardClasses: z.boolean().optional().default(false),
   notes: z.string().nullish(),
   source: z.enum(["new", "renewal", "extension", "correction"]).optional(),
   initialPayment: initialPaymentSchema.nullish(),
@@ -1213,7 +1214,7 @@ router.post(
       const previousQuota = current
         ? await quotaForMembership(current, session, { now: ctx.now, timeZone: ctx.tz })
         : null;
-      const quotaSnapshot = quotaForRenewal(plan, previousQuota);
+      const quotaSnapshot = quotaForRenewal(plan, previousQuota, input.carryForwardClasses);
       // renewalStartDate expects date-only strings; lean docs hold BSON Dates.
       const currentForStart = current ? { endDate: ymd(current.endDate) } : null;
 
