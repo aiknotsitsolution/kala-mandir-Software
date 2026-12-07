@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Html5Qrcode } from "html5-qrcode";
+import { cn } from "@/lib/utils";
 const VIEWFINDER_ID = "pgs-attendance-viewfinder";
 const SCAN_CONFIG = { fps: 10, qrbox: { width: 240, height: 240 } };
 /** Error whose message is already written for the front desk — no re-mapping. */
@@ -48,7 +49,7 @@ function pickCamera(cameras) {
         return { request: first.id, label: first.label || "Camera" };
     return { request: { facingMode: "environment" }, label: first?.label || "Camera" };
 }
-export function CameraScanner({ active, attempt, onDecoded, onStatus }) {
+export function CameraScanner({ active, attempt, onDecoded, onStatus, className, qrboxSize = 240 }) {
     const instanceRef = useRef(null);
     const queueRef = useRef(Promise.resolve());
     const onDecodedRef = useRef(onDecoded);
@@ -95,7 +96,16 @@ export function CameraScanner({ active, attempt, onDecoded, onStatus }) {
                 const target = pickCamera(cameras);
                 const scanner = new Html5Qrcode(VIEWFINDER_ID);
                 instanceRef.current = scanner;
-                await scanner.start(target.request, SCAN_CONFIG, (decodedText) => {
+                const config = qrboxSize === 240
+                    ? SCAN_CONFIG
+                    : {
+                        fps: SCAN_CONFIG.fps,
+                        qrbox: (width, height) => {
+                            const size = Math.floor(Math.min(qrboxSize, width * 0.85, height * 0.85));
+                            return { width: size, height: size };
+                        },
+                    };
+                await scanner.start(target.request, config, (decodedText) => {
                     if (!isCancelled())
                         onDecodedRef.current(decodedText);
                 }, () => {
@@ -127,6 +137,6 @@ export function CameraScanner({ active, attempt, onDecoded, onStatus }) {
             cancelled = true;
             enqueue(teardown);
         };
-    }, [active, attempt]);
-    return (<div id={VIEWFINDER_ID} className="aspect-square w-full overflow-hidden rounded-xl border border-border bg-black"/>);
+    }, [active, attempt, qrboxSize]);
+    return (<div id={VIEWFINDER_ID} className={cn("aspect-square w-full overflow-hidden rounded-xl border border-border bg-black", className)}/>);
 }

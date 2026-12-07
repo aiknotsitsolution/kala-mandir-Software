@@ -91,7 +91,7 @@ export function ScanGymQrDialog({ open, initialToken = null, isCheckedIn = false
     const marking = status.state === "marking" || status.state === "locating";
 
     return (<Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Scan the studio QR</DialogTitle>
           <DialogDescription>
@@ -180,7 +180,14 @@ export function ScanGymQrDialog({ open, initialToken = null, isCheckedIn = false
           </div>
         ) : (
           <>
-            <CameraScanner active={open} attempt={attempt} onDecoded={handleDecoded} onStatus={setStatus}/>
+            <CameraScanner
+              active={open}
+              attempt={attempt}
+              onDecoded={handleDecoded}
+              onStatus={setStatus}
+              className="aspect-auto h-[68dvh] max-h-[520px] min-h-[300px]"
+              qrboxSize={320}
+            />
             <p className="text-center text-xs text-muted-foreground">
               {status.state === "starting" ? (<span className="inline-flex items-center gap-1.5">
                   <Loader2Icon className="size-3.5 animate-spin"/> Starting camera…
