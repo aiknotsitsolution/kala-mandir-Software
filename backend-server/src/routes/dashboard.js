@@ -76,6 +76,7 @@ router.get(
         now,
         ctx.expiringSoonDays,
         tz,
+        member.joinDate,
       );
       if (eff === "active") activeMembers += 1;
       else if (eff === "expiring_soon") {

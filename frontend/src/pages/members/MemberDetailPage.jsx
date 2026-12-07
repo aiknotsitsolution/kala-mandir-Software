@@ -246,9 +246,17 @@ export function MemberDetailPage() {
                         : current.daysRemaining === null
                             ? "—"
                             : current.daysRemaining <= 0
-                                ? "Expires today"
+                            ? current.effectiveStatus === "active" && current.activePeriodDaysRemaining > 0
+                                ? "Plan ended · active through the joining period"
+                                : "Expires today"
                                 : `${current.daysRemaining} days remaining`}
                       </p>
+                      {current.activePeriodEndDate ? (<p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                          90-day active period: {formatDate(current.joinDate)} – {formatDate(current.activePeriodEndDate)}
+                          {" · "}{current.activePeriodDaysRemaining === 0
+                        ? current.effectiveStatus === "active" ? "ends today" : "ended"
+                        : `${current.activePeriodDaysRemaining} days left`}
+                        </p>) : null}
                     </div>
                   </div>) : (<EmptyState icon={<CalendarDaysIcon className="size-5"/>} title="No membership assigned" description="Assign a plan to generate a valid QR card for this student." className="py-8" action={canEdit ? (<Button size="sm" onClick={() => setRenewOpen(true)}>
                           <WalletIcon className="size-4"/> Assign plan

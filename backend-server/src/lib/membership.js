@@ -37,20 +37,25 @@ export function planEndDate(startDate, plan) {
 /**
  * Effective status combining stored status with calendar dates in the gym tz.
  * `membership` needs {startDate, endDate, status} with date-only strings.
+ * When supplied, `joinDate` provides a minimum 90-day active window.
  */
-export function effectiveStatus(membership, memberStatus, now = new Date(), expiringSoonDays = 7, timeZone = DEFAULT_GYM_TIMEZONE) {
+export function effectiveStatus(membership, memberStatus, now = new Date(), expiringSoonDays = 7, timeZone = DEFAULT_GYM_TIMEZONE, joinDate = null) {
   if (memberStatus === "inactive") return "inactive";
   if (!membership) return "none";
 
   const today = parseDateOnly(ymdInTz(now, timeZone));
   const start = parseDateOnly(membership.startDate);
   const end = parseDateOnly(membership.endDate);
+  const activePeriodEnd = joinDate
+    ? addDays(parseDateOnly(joinDate), 90)
+    : end;
 
   if (membership.status === "suspended") return "suspended";
   if (membership.status === "cancelled") return "cancelled";
   if (membership.status === "inactive") return "inactive";
   if (today < start) return "none";
-  if (today > end) return "expired";
+  if (today > end && today > activePeriodEnd) return "expired";
+  if (today > end) return "active";
 
   const daysLeft = Math.round((end.getTime() - today.getTime()) / 86_400_000);
   if (daysLeft <= expiringSoonDays) return "expiring_soon";
@@ -64,6 +69,21 @@ export function daysRemaining(membership, now = new Date(), timeZone = DEFAULT_G
   return Math.round((end.getTime() - today.getTime()) / 86_400_000);
 }
 
+/** End date of the student's 90-day active period from their join date. */
+export function activePeriodEndDate(joinDate) {
+  if (!joinDate) return null;
+  return ymdInTz(addDays(parseDateOnly(joinDate), 90), DEFAULT_GYM_TIMEZONE);
+}
+
+/** Calendar days remaining in the student's 90-day active period. */
+export function activePeriodDaysRemaining(joinDate, now = new Date(), timeZone = DEFAULT_GYM_TIMEZONE) {
+  const endDate = activePeriodEndDate(joinDate);
+  if (!endDate) return null;
+  const today = parseDateOnly(ymdInTz(now, timeZone));
+  const end = parseDateOnly(endDate);
+  return Math.max(0, Math.round((end.getTime() - today.getTime()) / 86_400_000));
+}
+
 /** Unused class quota expires 90 calendar days after the membership end date. */
 export function classQuotaGraceExpired(membership, now = new Date(), timeZone = DEFAULT_GYM_TIMEZONE) {
   if (!membership?.endDate || membership.classQuota == null) return false;
@@ -73,8 +93,8 @@ export function classQuotaGraceExpired(membership, now = new Date(), timeZone = 
 }
 
 /** Whether an attendance scan should be accepted for this membership. */
-export function checkEligibility({ memberStatus, membership, settings, now = new Date(), timeZone = DEFAULT_GYM_TIMEZONE, expiringSoonDays = 7 }) {
-  const status = effectiveStatus(membership, memberStatus, now, expiringSoonDays, timeZone);
+export function checkEligibility({ memberStatus, membership, joinDate = null, settings, now = new Date(), timeZone = DEFAULT_GYM_TIMEZONE, expiringSoonDays = 7 }) {
+  const status = effectiveStatus(membership, memberStatus, now, expiringSoonDays, timeZone, joinDate);
 
   if (status === "inactive") return { eligible: false, status, reason: "member_inactive" };
   if (status === "none") return { eligible: false, status, reason: "no_membership" };

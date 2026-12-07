@@ -230,6 +230,7 @@ export async function markSlotAttendance({
     {
       const eligibility = checkEligibility({
         memberStatus: member.status,
+        joinDate: ymd(member.joinDate),
         membership: {
           startDate: ymd(membership.startDate),
           endDate: ymd(membership.endDate),

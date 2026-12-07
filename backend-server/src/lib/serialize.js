@@ -3,7 +3,12 @@
  * date-only fields return `YYYY-MM-DD`, timestamps return full ISO strings.
  */
 
-import { effectiveStatus, daysRemaining } from "./membership.js";
+import {
+  effectiveStatus,
+  daysRemaining,
+  activePeriodDaysRemaining,
+  activePeriodEndDate,
+} from "./membership.js";
 
 export const id = (v) => (v == null ? null : String(v));
 export const iso = (v) => (v ? new Date(v).toISOString() : null);
@@ -141,6 +146,7 @@ export function toMemberWithMembership(memberDoc, membershipDoc, planDoc, { now 
     now,
     expiringSoonDays,
     tz,
+    member.joinDate,
   );
   return {
     ...member,
@@ -152,6 +158,7 @@ export function toMemberWithMembership(memberDoc, membershipDoc, planDoc, { now 
       now,
       expiringSoonDays,
       tz,
+      member.joinDate,
     ),
     planName: membership?.planName ?? null,
     endDate: membership?.endDate ?? null,
@@ -160,6 +167,8 @@ export function toMemberWithMembership(memberDoc, membershipDoc, planDoc, { now 
       now,
       tz,
     ),
+    activePeriodEndDate: activePeriodEndDate(member.joinDate),
+    activePeriodDaysRemaining: activePeriodDaysRemaining(member.joinDate, now, tz),
   };
 }
 

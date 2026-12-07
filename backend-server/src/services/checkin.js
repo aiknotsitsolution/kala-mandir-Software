@@ -139,6 +139,7 @@ export async function runCheckIn({
     // 6-7. Expired / suspended / no membership (shared rules with the UI).
     const eligibility = checkEligibility({
       memberStatus: member.status,
+      joinDate: ymd(member.joinDate),
       membership: membership
         ? { startDate: ymd(membership.startDate), endDate: ymd(membership.endDate), status: membership.status }
         : null,

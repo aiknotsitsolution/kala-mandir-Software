@@ -1,7 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { computeMembershipQuota, quotaForRenewal } from "../src/lib/quota.js";
-import { classQuotaGraceExpired, renewalStartDate } from "../src/lib/membership.js";
+import {
+  classQuotaGraceExpired,
+  renewalStartDate,
+  activePeriodEndDate,
+  activePeriodDaysRemaining,
+  effectiveStatus,
+  checkEligibility,
+} from "../src/lib/membership.js";
 
 test("renewal start date defaults to today even when the old membership ends later", () => {
   assert.equal(
@@ -86,4 +93,40 @@ test("renewal does not carry unused classes after the 90-day grace period", () =
   const renewed = quotaForRenewal({ classQuota: 12 }, expiredQuota);
 
   assert.deepEqual(renewed, { classQuota: 12, carriedClasses: 0 });
+});
+
+test("90-day active period uses join date for its end date and countdown", () => {
+  const joinDate = "2026-01-01";
+  assert.equal(activePeriodEndDate(joinDate), "2026-04-01");
+  assert.equal(
+    activePeriodDaysRemaining(joinDate, new Date("2026-01-01T12:00:00Z"), "UTC"),
+    90,
+  );
+  assert.equal(
+    activePeriodDaysRemaining(joinDate, new Date("2026-04-02T12:00:00Z"), "UTC"),
+    0,
+  );
+});
+
+test("membership remains active and check-in eligible through day 90 from joining", () => {
+  const membership = { startDate: "2026-01-01", endDate: "2026-01-31", status: "active" };
+  const params = {
+    memberStatus: "active",
+    membership,
+    joinDate: "2026-01-01",
+    settings: { allowExpiredCheckin: false },
+    timeZone: "UTC",
+  };
+  assert.equal(effectiveStatus(membership, "active", new Date("2026-03-31T12:00:00Z"), 7, "UTC", "2026-01-01"), "active");
+  assert.equal(checkEligibility({ ...params, now: new Date("2026-03-31T12:00:00Z") }).eligible, true);
+  assert.equal(effectiveStatus(membership, "active", new Date("2026-04-01T12:00:00Z"), 7, "UTC", "2026-01-01"), "active");
+  assert.equal(checkEligibility({ ...params, now: new Date("2026-04-01T12:00:00Z") }).eligible, true);
+  assert.equal(effectiveStatus(membership, "active", new Date("2026-04-02T12:00:00Z"), 7, "UTC", "2026-01-01"), "expired");
+  assert.equal(checkEligibility({ ...params, now: new Date("2026-04-02T12:00:00Z") }).eligible, false);
+});
+
+test("the 90-day join window does not override inactive or suspended statuses", () => {
+  const membership = { startDate: "2026-01-01", endDate: "2026-01-31", status: "suspended" };
+  assert.equal(effectiveStatus(membership, "inactive", new Date("2026-02-01T12:00:00Z"), 7, "UTC", "2026-01-01"), "inactive");
+  assert.equal(effectiveStatus(membership, "active", new Date("2026-02-01T12:00:00Z"), 7, "UTC", "2026-01-01"), "suspended");
 });
