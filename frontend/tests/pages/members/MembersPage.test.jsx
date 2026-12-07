@@ -7,10 +7,10 @@ import { queryApi } from "@/data/api/queryApi";
 import { MembersPage } from "@/pages/members/MembersPage";
 import { store } from "@/store";
 
-const { mockData } = vi.hoisted(() => ({ mockData: {} }));
+const { mockData, mockRole } = vi.hoisted(() => ({ mockData: {}, mockRole: { value: "owner" } }));
 
 vi.mock("@/auth/AuthProvider", () => ({
-    useAuth: () => ({ session: { profile: { id: "owner", role: "owner" } } }),
+    useAuth: () => ({ session: { profile: { id: "staff", role: mockRole.value } } }),
     useData: () => mockData,
 }));
 
@@ -41,6 +41,7 @@ function renderPage() {
 describe("MembersPage status cards", () => {
     beforeEach(() => {
         store.dispatch(queryApi.util.resetApiState());
+        mockRole.value = "owner";
         Object.assign(mockData, {
             listMembers: vi.fn(async ({ status, page, pageSize }) => {
                 const filtered = status === "all" ? members : members.filter((member) => member.effectiveStatus === status);
@@ -55,7 +56,24 @@ describe("MembersPage status cards", () => {
             listPlans: vi.fn(async () => []),
             listStaff: vi.fn(async () => []),
             listClassSlots: vi.fn(async () => []),
+            deleteMember: vi.fn(async () => undefined),
         });
+    });
+
+    it("allows an admin to delete a student after confirmation", async () => {
+        const user = userEvent.setup();
+        mockRole.value = "admin";
+        renderPage();
+
+        await screen.findByText("Asha Kapoor");
+        await user.click(screen.getByRole("button", { name: "Actions for Asha Kapoor" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Delete student" }));
+
+        const dialog = screen.getByRole("dialog");
+        expect(within(dialog).getByText(/permanently removes the student account/)).toBeInTheDocument();
+        await user.click(within(dialog).getByRole("button", { name: "Delete student" }));
+
+        await waitFor(() => expect(mockData.deleteMember).toHaveBeenCalledWith("m1"));
     });
 
     it("uses the status cards to filter the directory and syncs the selector", async () => {

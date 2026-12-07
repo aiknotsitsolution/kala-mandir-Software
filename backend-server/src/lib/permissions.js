@@ -30,8 +30,7 @@ const TRAINER = [
 
 const ROLE_CAPABILITIES = {
   owner: OWNER,
-  /** Admins share owner capabilities except destructive member deletion. */
-  admin: OWNER.filter((c) => c !== "members.delete"),
+  admin: OWNER,
   front_desk: FRONT_DESK,
   trainer: TRAINER,
   /** Members see only their own portal (no staff capabilities). */

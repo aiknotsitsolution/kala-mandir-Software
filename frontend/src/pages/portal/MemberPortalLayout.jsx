@@ -6,8 +6,10 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NotificationBellPanel } from "@/components/shared/NotificationBellPanel";
 import { SmartImage } from "@/components/shared/SmartImage";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 import { useAuth, useData } from "@/auth/AuthProvider";
 import { useAsync } from "@/hooks";
+import { STATUS_LABELS } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { renderQrDataUrl } from "@/lib/qr";
 import "./portal-paper.css";
@@ -103,6 +105,8 @@ export function MemberPortalLayout() {
     const data = useData();
     const navigate = useNavigate();
     const profile = session?.profile;
+    const memberProfile = useAsync(() => data.getMyMemberProfile(), [data]);
+    const accountStatus = memberProfile.data?.status;
     const reminders = useAsync(() => data.getMyReminders(), [data], {
         pollingInterval: 30_000,
         skipPollingIfUnfocused: true,
@@ -159,7 +163,12 @@ export function MemberPortalLayout() {
                   }
                 }} className="flex min-w-0 cursor-pointer items-center gap-2 rounded-lg bg-muted px-2 py-1 outline-none ring-offset-background transition-shadow focus-visible:ring-2 focus-visible:ring-ring sm:gap-3">
                   <span className="hidden min-w-0 text-right sm:block">
-                    <span className="block truncate text-sm font-medium">{profile?.fullName}</span>
+                    <span className="flex items-center justify-end gap-1.5">
+                      <span className="truncate text-sm font-medium">{profile?.fullName}</span>
+                      {accountStatus === "active" || accountStatus === "inactive" ? (
+                        <StatusBadge status={accountStatus} label={STATUS_LABELS[accountStatus]} className="px-1.5 py-0 text-[9px] leading-none"/>
+                      ) : null}
+                    </span>
                     {profile?.email ? (
                       <span className="block truncate text-[11px] text-muted-foreground">{profile.email}</span>
                     ) : null}
@@ -170,6 +179,9 @@ export function MemberPortalLayout() {
               <DropdownMenuContent align="end" className="w-56">
                   <DropdownMenuLabel>
                     <p className="text-sm font-medium">{profile?.fullName}</p>
+                    {accountStatus === "active" || accountStatus === "inactive" ? (
+                      <StatusBadge status={accountStatus} label={STATUS_LABELS[accountStatus]} className="mt-1 px-1.5 py-0 text-[9px] leading-none"/>
+                    ) : null}
                     {profile?.email ? (
                       <p className="text-xs font-normal text-muted-foreground">{profile.email}</p>
                     ) : null}

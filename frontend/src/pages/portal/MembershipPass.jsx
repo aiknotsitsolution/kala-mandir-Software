@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from "motion/react";
 import { SmartImage } from "@/components/shared/SmartImage";
-import { formatDate, formatINR, timeSlotLabel } from "@/lib/format";
+import { formatDate, formatINR, STATUS_LABELS, timeSlotLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { membershipProgress } from "./paper";
 import { Stamp } from "./PaperBits";
@@ -14,6 +14,7 @@ const STAMP_TONES = {
     expiring_soon: { tone: "warn", label: "Expiring" },
     expired: { tone: "bad", label: "Expired" },
     suspended: { tone: "bad", label: "Suspended" },
+    cancelled: { tone: "bad", label: "Cancelled" },
     inactive: { tone: "muted", label: "Inactive" },
     none: { tone: "muted", label: "No plan" },
 };
@@ -52,7 +53,9 @@ export function MembershipPass({ profile }) {
     const me = profile ?? null;
     const membership = me?.membership ?? null;
     const slotLabel = timeSlotLabel(me?.preferredSlot);
-    const stamp = STAMP_TONES[me?.effectiveStatus] ?? STAMP_TONES.none;
+    const accountStatus = me?.status ?? me?.effectiveStatus ?? "none";
+    const accountStamp = STAMP_TONES[accountStatus] ?? STAMP_TONES.none;
+    const membershipStatus = me?.membershipStatus ?? me?.effectiveStatus ?? "none";
     const progress = membershipProgress(membership);
 
     return (<div className="pp-scene mx-auto max-w-2xl">
@@ -72,7 +75,7 @@ export function MembershipPass({ profile }) {
                 </p>
                 <p className="font-serif text-lg leading-tight">Membership pass</p>
               </div>
-              <Stamp label={stamp.label} tone={stamp.tone} className="mt-1 mr-2"/>
+              <Stamp label={accountStamp.label} tone={accountStamp.tone} className="mt-1 mr-2"/>
             </div>
 
             <div className="flex items-center gap-3">
@@ -84,6 +87,9 @@ export function MembershipPass({ profile }) {
                 <p className="truncate text-[11px] tracking-wide text-paper-foreground/70">
                   {membership?.planName ?? "Student membership"}
                 </p>
+                {membership ? (<p className="text-[10px] tracking-wide text-paper-foreground/60">
+                    Membership: {STATUS_LABELS[membershipStatus] ?? membershipStatus}
+                  </p>) : null}
               </div>
             </div>
 

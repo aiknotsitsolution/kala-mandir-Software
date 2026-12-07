@@ -440,6 +440,7 @@ export class ApiDataService {
             const settings = await this.settings();
             status = toMyEffectiveStatus(effectiveStatus(membership, raw.status, new Date(), settings.expiringSoonDays, tz));
         }
+        const membershipStatus = raw.membershipStatus ?? effectiveStatus(membership, "active", new Date(), 7, tz);
         return {
             id: raw.id,
             fullName: raw.fullName,
@@ -454,6 +455,7 @@ export class ApiDataService {
             preferredSlot: raw.preferredSlot ?? null,
             qrStatus: raw.qrStatus ?? "active",
             membership,
+            membershipStatus,
             effectiveStatus: status,
             daysRemaining: raw.daysRemaining ?? daysRemaining(membership, new Date(), tz),
             quota: raw.quota ?? null,

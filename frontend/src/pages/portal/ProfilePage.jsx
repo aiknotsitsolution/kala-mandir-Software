@@ -7,7 +7,7 @@ import { SmartImage } from "@/components/shared/SmartImage";
 import { ErrorState, Skeleton } from "@/components/shared/States";
 import { useAuth, useData } from "@/auth/AuthProvider";
 import { useAsync } from "@/hooks";
-import { durationLabel, formatDate, formatINR, timeSlotLabel, titleCase } from "@/lib/format";
+import { durationLabel, formatDate, formatINR, STATUS_LABELS, timeSlotLabel, titleCase } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Settle, Stamp } from "./PaperBits";
 
@@ -16,6 +16,7 @@ const STAMP_TONES = {
     expiring_soon: { tone: "warn", label: "Expiring" },
     expired: { tone: "bad", label: "Expired" },
     suspended: { tone: "bad", label: "Suspended" },
+    cancelled: { tone: "bad", label: "Cancelled" },
     inactive: { tone: "muted", label: "Inactive" },
     none: { tone: "muted", label: "No plan" },
 };
@@ -24,6 +25,7 @@ const STATUS_TEXT_TONES = {
     expiring_soon: "text-[#a3601f]",
     expired: "text-destructive",
     suspended: "text-destructive",
+    cancelled: "text-destructive",
     inactive: "text-muted-foreground",
     none: "text-muted-foreground",
 };
@@ -75,8 +77,11 @@ export function ProfilePage() {
     }
 
     const membership = me?.membership ?? null;
-    const stamp = STAMP_TONES[me?.effectiveStatus] ?? STAMP_TONES.none;
-    const statusTone = STATUS_TEXT_TONES[me?.effectiveStatus] ?? STATUS_TEXT_TONES.none;
+    const accountStatus = me?.status ?? me?.effectiveStatus ?? "none";
+    const accountStamp = STAMP_TONES[accountStatus] ?? STAMP_TONES.none;
+    const membershipStatus = me?.membershipStatus ?? me?.effectiveStatus ?? "none";
+    const membershipStamp = STAMP_TONES[membershipStatus] ?? STAMP_TONES.none;
+    const membershipStatusTone = STATUS_TEXT_TONES[membershipStatus] ?? STATUS_TEXT_TONES.none;
     const loginEmail = session?.profile?.email ?? me?.email ?? null;
     const gymName = session?.gym?.name ?? "Kalamandir Dance Institute";
     const duration = membership?.planDurationValue != null && membership?.planDurationUnit
@@ -106,7 +111,7 @@ export function ProfilePage() {
                       {membership?.planName ?? "Student account"}
                     </p>
                   </div>
-                  <Stamp label={stamp.label} tone={stamp.tone} className="shrink-0"/>
+                  <Stamp label={accountStamp.label} tone={accountStamp.tone} className="shrink-0"/>
                 </div>
 
                 <div className="mt-3 divide-y divide-border/60">
@@ -132,7 +137,7 @@ export function ProfilePage() {
               <CardContent>
                 {membership ? (<div className="space-y-4">
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                      <Tile label="Status" value={stamp.label} tone={statusTone}/>
+                      <Tile label="Membership status" value={membershipStamp.label} tone={membershipStatusTone}/>
                       <Tile label="Duration" value={duration ?? "—"}/>
                       <Tile label="Valid till" value={formatDate(membership.endDate)}/>
                     </div>
@@ -161,6 +166,7 @@ export function ProfilePage() {
                 </div>
               </CardHeader>
               <CardContent className="divide-y divide-border/60">
+                <Field icon={ShieldCheckIcon} label="Account status" value={accountStatus === "none" ? null : STATUS_LABELS[accountStatus] ?? accountStatus}/>
                 <Field icon={MailIcon} label="Sign-in email" value={loginEmail}/>
                 <Field icon={UserIcon} label="Role" value="Student"/>
                 <Field icon={Music2Icon} label="Institute" value={gymName}/>
