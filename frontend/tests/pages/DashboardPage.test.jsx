@@ -114,6 +114,8 @@ describe("DashboardPage", () => {
         expect(screen.getByText("Collected this month")).toBeInTheDocument();
         expect(screen.getByText("Pending dues")).toBeInTheDocument();
         expect(screen.getByText("Collected all time")).toBeInTheDocument();
+        const collectedAllTimeCard = screen.getByText("Collected all time").closest("a");
+        expect(collectedAllTimeCard.querySelector("p[style]").style.color).toBe("var(--primary)");
 
         await user.click(screen.getByRole("button", { name: "7d" }));
         await waitFor(() => expect(mockData.getAttendanceTrend).toHaveBeenLastCalledWith(7));

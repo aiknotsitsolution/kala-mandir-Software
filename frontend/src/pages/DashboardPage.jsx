@@ -160,7 +160,7 @@ export function DashboardPage() {
         <FinancialCard index={1} label="Pending dues" value={stats.data?.pendingAmount ?? 0} format={(n) => formatINR(n)} icon={<WalletIcon className="size-[18px]"/>} hint={stats.data?.pendingPayments
             ? `${stats.data.pendingPayments} member${stats.data.pendingPayments === 1 ? "" : "s"} with dues`
             : "No outstanding dues"} accent={{ bg: "var(--destructive)", fg: "#FFF3F1" }} amountColor="var(--destructive)" to="/payments?status=pending"/>
-        <FinancialCard index={2} label="Collected all time" value={stats.data?.totalPayments ?? 0} format={(n) => formatINR(n)} icon={<IndianRupeeIcon className="size-[18px]"/>} hint="All recorded paid and partial payments" accent={{ bg: "var(--km-burgundy)", fg: "var(--km-ivory)" }} amountColor="var(--km-burgundy)" to="/payments"/>
+        <FinancialCard index={2} label="Collected all time" value={stats.data?.totalPayments ?? 0} format={(n) => formatINR(n)} icon={<IndianRupeeIcon className="size-[18px]"/>} hint="All recorded paid and partial payments" accent={{ bg: "var(--km-burgundy)", fg: "var(--km-ivory)" }} amountColor="var(--primary)" to="/payments"/>
       </div>) : null}
 
       {/* Analytics: attendance trend + plan mix */}
