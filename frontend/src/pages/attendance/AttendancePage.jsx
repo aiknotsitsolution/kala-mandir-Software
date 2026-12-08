@@ -326,6 +326,14 @@ const distinctStudentsOf = (list) => {
     return ids.size || fallback;
 };
 
+function attendanceClassName(row, slotsById) {
+    const slotId = String(row.classSlotId ?? row.meta?.slotId ?? "");
+    const slot = slotsById.get(slotId);
+    const slotName = slot?.name ?? row.slotName ?? row.meta?.slotName;
+    return row.classTag ?? slot?.classTag ?? row.meta?.classTag ?? row.meta?.className ??
+        (slotName ? slotName.split("·")[0].trim() : null) ?? null;
+}
+
 /** Dot colour per time-of-day group, so a student's batch reads at a glance. */
 const GROUP_DOT = {
     morning: "bg-amber-500",
@@ -795,6 +803,7 @@ export function AttendancePage() {
 
     /* ------------------------------- view section ---------------------------- */
     const [viewSlotId, setViewSlotId] = useState("all");
+    const [viewClassTag, setViewClassTag] = useState("all");
     const [viewDate, setViewDate] = useState(() => ymdOf(new Date()));
     const [search, setSearch] = useState("");
     const [viewPage, setViewPage] = useState(1);
@@ -882,15 +891,24 @@ export function AttendancePage() {
         const rows = (list.data?.items ?? []).filter((r) => r.attendanceStatus);
         return rows;
     }, [list.data]);
+    const slotsById = useMemo(() => new Map((slots.data ?? [])
+        .map((slot) => [String(slot.id), slot])), [slots.data]);
+    const classTags = useMemo(() => [...new Set([
+        ...(slots.data ?? []).map((slot) => slot.classTag ?? slot.name?.split("·")[0].trim()),
+        ...classRows.map((row) => attendanceClassName(row, slotsById)),
+    ].filter(Boolean))].sort((a, b) => a.localeCompare(b)), [slots.data, classRows, slotsById]);
 
     const filteredRows = useMemo(() => {
         const q = search.trim().toLowerCase();
         return classRows.filter((r) => {
-            if (viewSlotId !== "all" && String(r.classSlotId ?? "") !== viewSlotId) return false;
+            const slotId = String(r.classSlotId ?? r.meta?.slotId ?? "");
+            if (viewSlotId !== "all" && slotId !== viewSlotId) return false;
+            const classTag = attendanceClassName(r, slotsById);
+            if (viewClassTag !== "all" && classTag !== viewClassTag) return false;
             if (q && !(`${r.memberName ?? ""} ${r.memberId ?? ""}`.toLowerCase().includes(q))) return false;
             return true;
         });
-    }, [classRows, viewSlotId, search]);
+    }, [classRows, viewSlotId, viewClassTag, slotsById, search]);
     const viewTotalPages = Math.max(1, Math.ceil(filteredRows.length / ATTENDANCE_PAGE_SIZE));
     const visibleViewRows = filteredRows.slice(
         (viewPage - 1) * ATTENDANCE_PAGE_SIZE,
@@ -1038,7 +1056,7 @@ export function AttendancePage() {
           <TabsTrigger value="view" className="h-11 flex-1 rounded-full px-2 py-0 text-[11px] font-medium [&>svg]:text-foreground/80 data-[state=active]:font-semibold data-[state=active]:[&>svg]:text-primary sm:h-auto sm:flex-none sm:px-4 sm:py-1 sm:text-sm">
             <EyeIcon className="size-4"/>
             <span className="sm:hidden">View</span>
-            <span className="hidden sm:inline">View Attendance</span>
+            <span className="hidden sm:inline">Slot Attendance</span>
           </TabsTrigger>
           <span aria-hidden="true" className="h-5 w-px shrink-0 self-center bg-foreground/15"/>
           <TabsTrigger value="history" className="h-11 flex-1 rounded-full px-2 py-0 text-[11px] font-medium [&>svg]:text-foreground/80 data-[state=active]:font-semibold data-[state=active]:[&>svg]:text-primary sm:h-auto sm:flex-none sm:px-4 sm:py-1 sm:text-sm">
@@ -1351,7 +1369,7 @@ export function AttendancePage() {
                     : `${filteredRows.length}/${classRows.length}`})
                 </span>
               </div>
-              {/* Compact filters: Slot | Date | Search student | Export */}
+              {/* Compact filters: Slot | Class | Date | Search student | Export */}
               <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
                 <select
                   aria-label="Class Slot"
@@ -1381,6 +1399,18 @@ export function AttendancePage() {
                     </optgroup>);
                   })}
                 </select>
+                <select
+                  aria-label="Class"
+                  className="h-8 w-full rounded-md border border-input bg-transparent px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30 sm:w-auto"
+                  value={viewClassTag}
+                  onChange={(e) => {
+                    setViewClassTag(e.target.value);
+                    setViewPage(1);
+                  }}
+                >
+                  <option value="all">Class: All</option>
+                  {classTags.map((tag) => <option key={tag} value={tag}>{tag}</option>)}
+                </select>
                 <Input aria-label="Date" type="date" value={viewDate} onChange={(e) => {
                     setViewDate(e.target.value);
                     setViewPage(1);
@@ -1407,6 +1437,7 @@ export function AttendancePage() {
                     <TableRow>
                       <TableHead className="w-12">Sr. no.</TableHead>
                       <TableHead>Student Name</TableHead>
+                      <TableHead>Classes name</TableHead>
                       <TableHead>Payment Mode</TableHead>
                       <TableHead>Classes</TableHead>
                       <TableHead>Class Left</TableHead>
@@ -1425,6 +1456,9 @@ export function AttendancePage() {
                               <p className="truncate text-sm font-medium">{row.memberName ?? "Student"}</p>
                             </div>
                           </div>
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {attendanceClassName(row, slotsById) ?? "—"}
                         </TableCell>
                         <TableCell><PaymentChip method={row.paymentMethod}/></TableCell>
                         <TableCell className="text-sm tabular-nums text-muted-foreground">

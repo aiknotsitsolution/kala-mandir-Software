@@ -775,7 +775,7 @@ router.get(
         ? MemberMembership.find({ _id: { $in: membershipIds } }).select("planId classQuota startDate endDate status memberId").lean()
         : [],
       MembershipPlan.find({ gymId }).select("name").lean(),
-      slotIds.length ? ClassSlot.find({ _id: { $in: slotIds } }).select("name startTime endTime").lean() : [],
+      slotIds.length ? ClassSlot.find({ _id: { $in: slotIds } }).select("name startTime endTime classTag").lean() : [],
     ]);
     const memberById = new Map(members.map((m) => [String(m._id), m]));
     const scannerById = new Map(scanners.map((s) => [String(s._id), s]));
@@ -814,6 +814,7 @@ router.get(
     res.json({
       items: rows.map((row) => {
         const membership = membershipById.get(String(row.membershipId)) ?? null;
+        const slot = slotFor(row);
         const quota =
           membership?.classQuota != null
             ? computeMembershipQuota(
@@ -831,9 +832,10 @@ router.get(
           ),
           planName: planNameByMembership.get(String(row.membershipId)) ?? null,
           paymentMethod: methodByMember.get(String(row.memberId)) ?? null,
-          slotName: slotFor(row)?.name ?? row.meta?.slotName ?? null,
-          slotStartTime: slotFor(row)?.startTime ?? null,
-          slotEndTime: slotFor(row)?.endTime ?? null,
+          slotName: slot?.name ?? row.meta?.slotName ?? null,
+          classTag: slot?.classTag ?? null,
+          slotStartTime: slot?.startTime ?? null,
+          slotEndTime: slot?.endTime ?? null,
           quota: quota
             ? {
                 quota: quota.quota,

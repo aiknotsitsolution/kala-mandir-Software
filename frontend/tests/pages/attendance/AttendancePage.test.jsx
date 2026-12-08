@@ -120,8 +120,8 @@ describe("AttendancePage tabs and data loading", () => {
         expect(screen.getByRole("tab", { name: /Mark/ })).toHaveAttribute("aria-selected", "true");
         expect(mockData.listAttendance).toHaveBeenCalledTimes(1);
 
-        await user.click(screen.getByRole("tab", { name: /View Attendance/ }));
-        expect(screen.getByRole("tab", { name: /View Attendance/ })).toHaveAttribute("aria-selected", "true");
+        await user.click(screen.getByRole("tab", { name: /Slot Attendance/ }));
+        expect(screen.getByRole("tab", { name: /Slot Attendance/ })).toHaveAttribute("aria-selected", "true");
         await waitFor(() => expect(mockData.listAttendance).toHaveBeenCalledTimes(2));
     });
 
@@ -351,7 +351,7 @@ describe("AttendancePage tabs and data loading", () => {
         expect(studentRegister.getByText("Showing present students")).toBeInTheDocument();
     });
 
-    it("paginates the View Attendance register", async () => {
+    it("paginates the Slot Attendance register", async () => {
         const user = userEvent.setup();
         const records = Array.from({ length: 25 }, (_, index) => ({
             id: `a${index + 1}`,
@@ -373,6 +373,64 @@ describe("AttendancePage tabs and data loading", () => {
 
         expect(screen.getByText("Student 21")).toBeInTheDocument();
         expect(screen.queryByText("Student 1")).not.toBeInTheDocument();
+    });
+
+    it("shows attendance records only for the selected slot", async () => {
+        const user = userEvent.setup();
+        mockData.listAttendance = vi.fn(async () => ({
+            items: [
+                { id: "a1", memberId: "m1", memberName: "Asha Kapoor", attendanceStatus: "present", classSlotId: "slot1", classTag: "Dance" },
+                { id: "a2", memberId: "m2", memberName: "Riya Shah", attendanceStatus: "present", classSlotId: "slot2", classTag: "Art" },
+            ],
+            total: 2,
+            page: 1,
+            pageSize: 100,
+        }));
+        renderPage("/attendance?tab=view");
+
+        expect(await screen.findByText("Asha Kapoor")).toBeInTheDocument();
+        expect(screen.getByText("Riya Shah")).toBeInTheDocument();
+        await user.selectOptions(screen.getByRole("combobox", { name: "Class Slot" }), "slot1");
+
+        expect(screen.getByText("Asha Kapoor")).toBeInTheDocument();
+        expect(screen.queryByText("Riya Shah")).not.toBeInTheDocument();
+    });
+
+    it("filters Slot Attendance by class as well as by slot", async () => {
+        const user = userEvent.setup();
+        mockData.listClassSlots = vi.fn(async () => [{
+            id: "slot1",
+            name: "Dance · Ballet",
+            isActive: true,
+            startTime: "09:00",
+            endTime: "10:00",
+        }, {
+            id: "slot2",
+            name: "Art · Drawing",
+            isActive: true,
+            startTime: "18:00",
+            endTime: "19:00",
+        }]);
+        mockData.listAttendance = vi.fn(async () => ({
+            items: [
+                { id: "a1", memberId: "m1", memberName: "Asha Kapoor", attendanceStatus: "present", classSlotId: "slot1" },
+                { id: "a2", memberId: "m2", memberName: "Riya Shah", attendanceStatus: "present", classSlotId: "slot2" },
+            ],
+            total: 2,
+            page: 1,
+            pageSize: 100,
+        }));
+        renderPage("/attendance?tab=view");
+
+        expect(await screen.findByText("Asha Kapoor")).toBeInTheDocument();
+        expect(screen.getByText("Riya Shah")).toBeInTheDocument();
+        expect(within(screen.getByText("Asha Kapoor").closest("tr")).getByText("Dance")).toBeInTheDocument();
+        expect(within(screen.getByText("Riya Shah").closest("tr")).getByText("Art")).toBeInTheDocument();
+        await screen.findByRole("option", { name: "Dance", exact: true });
+        await user.selectOptions(screen.getByRole("combobox", { name: "Class" }), "Dance");
+
+        expect(screen.getByText("Asha Kapoor")).toBeInTheDocument();
+        expect(screen.queryByText("Riya Shah")).not.toBeInTheDocument();
     });
 
     it("searches attendance history and exports only matching records to CSV", async () => {
